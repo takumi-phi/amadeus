@@ -1,0 +1,31 @@
+// 試験の共通部品：静的サーバーと Chromium の起動
+// 手元に Playwright の Chromium がなければ CHROME_PATH=/usr/bin/google-chrome のように指定できる
+const http = require('http'), fs = require('fs'), path = require('path');
+const {chromium} = require('playwright');
+const ROOT = path.join(__dirname, '..');
+const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8'};
+
+async function serve() {
+  const server = http.createServer((q, r) => {
+    const u = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+    const f = path.join(ROOT, u === '/' ? 'index.html' : u);
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.statusCode = 404; return r.end(); }
+    r.setHeader('content-type', TYPES[path.extname(f)] || 'application/octet-stream');
+    r.end(fs.readFileSync(f));
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  return {server, url: 'http://127.0.0.1:' + server.address().port + '/'};
+}
+const launch = () => chromium.launch(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {});
+
+let fail = 0;
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
+const finish = () => process.exit(fail ? 1 : 0);
+// ページの例外・CSP違反・外部への通信を集める
+function watch(p, origin, errs, dialogs = []) {
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  p.on('request', q => { if (!q.url().startsWith(origin) && !q.url().startsWith('blob:') && !q.url().startsWith('data:')) errs.push('external: ' + q.url()); });
+  p.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
+}
+module.exports = {serve, launch, ok, finish, watch};

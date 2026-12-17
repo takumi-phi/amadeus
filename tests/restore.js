@@ -1,0 +1,59 @@
+// 空からの復元: node tests/restore.js （要 Playwright + Chromium）
+// 環境AでJSONを書き出し、保存領域が空の環境B（Safariの7日制限で消えた後・ホーム画面アプリへの移行を想定）で読み込む
+const fs = require('fs'), os = require('os'), path = require('path');
+const {serve, launch, ok, finish, watch} = require('./helpers.js');
+(async () => {
+  const {server, url} = await serve();
+  const origin = url.replace(/\/$/, '');
+  const b = await launch();
+  const errs = [], dialogs = [];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'amadeus-restore-'));
+  const dump = pg => pg.evaluate(() => new Promise(res => {
+    const r = indexedDB.open('amadeus'); r.onsuccess = () => { const q = r.result.transaction('documents').objectStore('documents').getAll(); q.onsuccess = () => res(q.result.sort((a, b) => a.id < b.id ? -1 : 1)); };
+  }));
+
+  const A = await (await b.newContext({acceptDownloads: true})).newPage(); watch(A, origin, errs, dialogs);
+  await A.goto(url + '#write'); await A.waitForSelector('[data-screen=write]:not([hidden])');
+  for (const t of ['残す文書', '消す文書']) {
+    await A.goto(url + '#write'); await A.waitForSelector('[data-screen=write]:not([hidden])');
+    await A.fill('#newTitle', t); await A.click('#newDoc'); await A.waitForSelector('[data-screen=doc]:not([hidden])');
+    await A.locator('#sections textarea').nth(2).fill(t + 'の論点「引用」\n改行あり😀'); await A.waitForTimeout(800);
+  }
+  await A.click('#deleteDoc'); await A.waitForFunction(() => location.hash === '#write');
+  const src = await dump(A);
+  ok(src.length === 1 && src[0].title === '残す文書', '環境A：1件残り1件削除');
+  await A.goto(url + '#export'); await A.waitForSelector('[data-screen=export]:not([hidden])');
+  const [dl] = await Promise.all([A.waitForEvent('download'), A.click('#json')]);
+  const bk = path.join(tmp, 'backup.json'); fs.copyFileSync(await dl.path(), bk);
+  const raw = fs.readFileSync(bk, 'utf8');
+  ok(raw.charCodeAt(0) === 0xFEFF, 'BOM付き');
+  const j = JSON.parse(raw.slice(1));
+  ok(j.app === 'amadeus' && j.schema === 1 && j.deleted.documents.length === 1, 'schema版番号と削除記録を含む');
+  await A.waitForTimeout(200);
+  ok(await A.locator('#alert').isHidden(), '書き出し後は警告が消える');
+
+  const B = await (await b.newContext()).newPage(); watch(B, origin, errs, dialogs);
+  await B.goto(url + '#export'); await B.waitForSelector('[data-screen=export]:not([hidden])');
+  ok((await dump(B)).length === 0, '環境B：空で開始');
+  dialogs.length = 0;
+  await B.setInputFiles('#file', bk); await B.waitForTimeout(500);
+  ok(dialogs.some(m => m.startsWith('1件を読み込みます') && m.includes('新規 1')), '取り込み確認に件数が出る');
+  await B.reload(); await B.waitForTimeout(300);
+  ok(JSON.stringify(await dump(B)) === JSON.stringify(src), '全項目（ID・日時・改行・絵文字）が元と一致');
+
+  // 削除した文書を古いJSONから復活させない：Aで削除前の状態を作れないため、Bで削除してから同じJSONを読む
+  await B.goto(url + '#doc/' + src[0].id); await B.waitForSelector('[data-screen=doc]:not([hidden])');
+  await B.click('#deleteDoc'); await B.waitForFunction(() => location.hash === '#write');
+  dialogs.length = 0;
+  await B.goto(url + '#export'); await B.waitForSelector('[data-screen=export]:not([hidden])');
+  await B.setInputFiles('#file', bk); await B.waitForTimeout(500);
+  ok(dialogs.some(m => m.includes('復活させない 1')) && (await dump(B)).length === 0, '削除済みの文書は古いJSONから復活しない');
+
+  // 壊れたJSON
+  const bad = path.join(tmp, 'bad.json'); fs.writeFileSync(bad, '{"app":"biblioscope","version":2}');
+  dialogs.length = 0; await B.setInputFiles('#file', bad); await B.waitForTimeout(300);
+  ok(dialogs.some(m => m.startsWith('JSONを読み込めませんでした')), '別アプリのJSONは拒否');
+
+  ok(errs.length === 0, 'エラー・CSP違反・外部通信なし' + (errs.length ? '：' + errs.join(' | ') : ''));
+  await b.close(); server.close(); finish();
+})().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

@@ -1,0 +1,197 @@
+import * as store from './store.js';
+import * as backup from './backup.js';
+import {DOC_KINDS, newDocument} from './schema.js';
+import {SPLASH, BRANCH} from './config.js';
+
+const $ = id => document.getElementById(id);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const status = (s, warn = false) => { $('status').textContent = s; $('status').className = 'status' + (warn ? ' warn' : ''); };
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const count = s => [...s.replace(/\s/g, '')].length; // 空白を除いた文字数（サロゲートペアは1字）
+
+// ---- 画面切り替え ------------------------------------------------------
+function show(name) {
+  for (const s of document.querySelectorAll('.screen')) {
+    const on = s.dataset.screen === name;
+    if (on && s.hidden) { s.hidden = false; s.classList.remove('entering'); void s.offsetWidth; s.classList.add('entering'); }
+    else if (!on) s.hidden = true;
+  }
+}
+
+async function route() {
+  const [name, arg] = location.hash.slice(1).split('/');
+  resetBranches();
+  switch (name) {
+    case 'write': await renderDocList(); show('write'); break;
+    case 'doc': if (await renderDoc(arg)) show('doc'); else location.hash = '#write'; break;
+    case 'compose': case 'check': show(name); break;
+    case 'export': await renderBackup(); show('export'); break;
+    case 'settings': await renderSettings(); show('settings'); break;
+    default: show('menu'); $('branches').querySelector('.branch')?.focus({preventScroll: true});
+  }
+  await renderAlert();
+}
+
+// ---- A-UI-02 Branch Resolve ---------------------------------------------
+let resolving = false;
+function resetBranches() {
+  resolving = false;
+  const b = $('branches'); b.classList.remove('resolving');
+  for (const x of b.children) { x.classList.remove('chosen'); x.style.removeProperty('--dx'); x.style.removeProperty('--dy'); }
+}
+async function resolveBranch(btn) {
+  if (resolving) return;                 // 連打・二重遷移を防ぐ
+  resolving = true;
+  const box = $('branches').getBoundingClientRect(), r = btn.getBoundingClientRect();
+  if (!reduced.matches) {                // 選んだ項目を中央へ寄せる
+    btn.style.setProperty('--dx', (box.left + box.width / 2 - (r.left + r.width / 2)) + 'px');
+    btn.style.setProperty('--dy', (box.top + box.height / 2 - (r.top + r.height / 2)) + 'px');
+  }
+  btn.classList.add('chosen');
+  $('branches').classList.add('resolving');
+  await wait(reduced.matches ? 80 : BRANCH.fadeMs + 120); // ほかが消えきってから遷移
+  location.hash = '#' + btn.dataset.to;
+}
+$('branches').addEventListener('click', e => { const b = e.target.closest('.branch'); if (b) resolveBranch(b); });
+$('branches').addEventListener('keydown', e => {       // 矢印キーで選択肢を移動
+  const list = [...$('branches').children], i = list.indexOf(document.activeElement);
+  const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
+  if (i < 0 || !step || resolving) return;
+  e.preventDefault(); list[(i + step + list.length) % list.length].focus();
+});
+
+// ---- 書く：文書一覧 -----------------------------------------------------
+for (const [k, v] of Object.entries(DOC_KINDS)) $('newKind').append(new Option(v, k, false, k === 'abstract'));
+
+async function renderDocList() {
+  const docs = (await store.getAll('documents')).sort((a, b) => b.updated.localeCompare(a.updated));
+  const ul = $('docList'); ul.replaceChildren();
+  for (const d of docs) {
+    const li = el('li'), a = el('a', d.title || '（無題）');
+    a.href = '#doc/' + d.id;
+    const total = d.sections.reduce((n, s) => n + count(s.body), 0);
+    li.append(a, el('small', DOC_KINDS[d.kind] + ' · ' + total + '字 · 更新 ' + new Date(d.updated).toLocaleString('ja-JP')));
+    ul.append(li);
+  }
+  $('docEmpty').hidden = docs.length > 0;
+}
+$('newDoc').onclick = async () => {
+  const d = newDocument($('newKind').value, $('newTitle').value.trim());
+  await store.put('documents', d, {touch: false});
+  await backup.markChanged();
+  $('newTitle').value = '';
+  location.hash = '#doc/' + d.id;
+};
+
+// ---- 書く：本文（F6の最小形：節ごとの入力・自動保存・文字数） ----------
+let current = null, saveTimer = 0;
+async function renderDoc(id) {
+  current = await store.get('documents', id);
+  if (!current) return false;
+  $('docTitle').value = current.title;
+  $('docThesis').value = current.thesis;
+  const box = $('sections'); box.replaceChildren();
+  for (const s of current.sections) {
+    const wrap = el('div', null, 'section'), lab = el('label'), c = el('span', '', 'count'), ta = el('textarea');
+    lab.htmlFor = ta.id = 'sec-' + s.id;
+    lab.append(document.createTextNode(s.title), c);
+    ta.value = s.body;
+    const upd = () => { c.textContent = count(ta.value) + '字' + (s.target ? ' / 目安 ' + s.target + '字' : ''); };
+    ta.oninput = () => { s.body = ta.value; upd(); scheduleSave(); };
+    upd();
+    wrap.append(lab, ta); box.append(wrap);
+  }
+  return true;
+}
+$('docTitle').oninput = () => { current.title = $('docTitle').value; scheduleSave(); };
+$('docThesis').oninput = () => { current.thesis = $('docThesis').value; scheduleSave(); };
+function scheduleSave() { clearTimeout(saveTimer); status('未保存…'); saveTimer = setTimeout(saveDoc, 600); }
+async function saveDoc() {
+  clearTimeout(saveTimer);
+  if (!current) return;
+  try {
+    const okWrite = await store.put('documents', current);
+    current = await store.get('documents', current.id) || current;
+    await backup.markChanged();
+    status(okWrite ? '保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) : '別のタブの新しい変更があるため保存しませんでした。開き直してください。', !okWrite);
+  } catch (e) { status('保存に失敗しました。JSONバックアップを出力してください。', true); }
+}
+addEventListener('pagehide', () => { if (saveTimer) saveDoc(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveDoc(); });
+$('deleteDoc').onclick = async () => {
+  if (!current || !confirm('「' + (current.title || '無題') + '」を削除しますか？')) return;
+  clearTimeout(saveTimer); saveTimer = 0;
+  await store.remove('documents', current.id);
+  await backup.markChanged();
+  current = null; location.hash = '#write';
+};
+
+// ---- 書き出す：JSONバックアップ・復元 -----------------------------------
+async function renderBackup() {
+  const s = await backup.backupState();
+  $('backupInfo').textContent = s.last ? '最終バックアップ：' + new Date(s.last).toLocaleString('ja-JP') + '（' + (s.days ? s.days + '日前' : '今日') + '）' : 'JSONバックアップはまだありません。';
+  $('backupInfo').className = s.warn ? 'status warn' : 'muted';
+}
+$('json').onclick = async () => { await backup.exportJSON(); await renderBackup(); await renderAlert(); };
+$('import').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  $('file').value = '';
+  if (!f) return;
+  let plan;
+  try { plan = await backup.planImport(await f.text()); }
+  catch (e) { alert('JSONを読み込めませんでした。Amadeusのバックアップ形式を確認してください。\n' + e.message); return; }
+  const names = {documents: '文書', parts: '論証部品', versions: '版'};
+  let msg = plan.total + '件を読み込みます。';
+  for (const [s, p] of Object.entries(plan.stores)) {
+    if (!p.records.length && !p.removed) continue;
+    msg += '\n' + names[s] + '：新規 ' + p.added + ' · 更新 ' + p.updated + (p.removed ? ' · 削除 ' + p.removed : '') + (p.blocked ? ' · 削除済みのため復活させない ' + p.blocked : '');
+  }
+  if (plan.bad) msg += '\n壊れていて読めない項目 ' + plan.bad + '件（スキップ）';
+  if (!confirm(msg + '\n\n取り込みますか？')) return;
+  await backup.applyImport(plan);
+  status('復元しました');
+  await route();
+};
+
+// ---- 設定・警告 ---------------------------------------------------------
+async function renderSettings() {
+  $('setStorage').textContent = store.storageOK ? 'この端末のブラウザ内（IndexedDB）' : '使えません（一時保存のみ）';
+  const p = await navigator.storage?.persisted?.().catch(() => false);
+  $('setPersist').textContent = p ? '許可済み（自動削除されにくい）' : '未許可（Safariではホーム画面に追加すると通りやすい）';
+  $('setMotion').textContent = reduced.matches ? '視差効果を減らす：オン（簡易遷移）' : '通常';
+}
+async function renderAlert() {
+  const msgs = [];
+  if (!store.storageOK) msgs.push('端末内に保存できません。ページを閉じる前に「書き出す」からJSONバックアップを出力してください。');
+  else {
+    const s = await backup.backupState();
+    if (s.warn) msgs.push(s.last ? s.days + '日以上バックアップしていません。「書き出す」からJSONバックアップを出力してください。' : 'まだJSONバックアップがありません。ブラウザのデータが消えると復元できません。');
+  }
+  $('alert').textContent = msgs.join(' ');
+  $('alert').hidden = !msgs.length;
+}
+
+// ---- A-UI-01 起動演出（既定は無効。?splash=1 で試し見） ---------------------
+async function splash() {
+  const force = new URLSearchParams(location.search).has('splash');
+  if (!force && (!SPLASH.enabled || (SPLASH.firstLaunchOnly && await store.getMeta('launched')))) return;
+  const s = $('splash'); s.hidden = false;
+  const skip = new Promise(r => { s.onclick = r; addEventListener('keydown', r, {once: true}); });
+  await Promise.race([wait(reduced.matches ? 300 : SPLASH.ms), skip]);
+  s.classList.add('out'); await wait(300); s.hidden = true;
+}
+
+// ---- 起動 ---------------------------------------------------------------
+document.documentElement.style.setProperty('--fade', BRANCH.fadeMs + 'ms');
+document.documentElement.style.setProperty('--enter', BRANCH.enterMs + 'ms');
+document.documentElement.style.setProperty('--scale', BRANCH.scale);
+addEventListener('hashchange', route);
+store.onChange(async () => { if (!location.hash.startsWith('#doc/')) await route(); else status('別のタブで変更がありました', true); });
+
+await store.open();
+status(store.storageOK ? '端末内保存が利用できます' : '端末内保存を確認できません。一時保存のみです', !store.storageOK);
+await splash();
+await store.setMeta('launched', true);
+await route();

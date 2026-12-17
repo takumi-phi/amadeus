@@ -1,0 +1,92 @@
+# amadeus
+Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証の組み立て・本文執筆・整合性の点検）
+
+要件の正本は Notion の「Amadeus｜論文執筆支援アプリ 開発企画書」4章（論文機能 要件定義 v0.1）。研究の正本は哲学研究OS。
+
+- 利用者・端末：拓未のみ。私用 iPad・iPhone（Safari）。
+- 構成：HTML/CSS/JavaScript（ESモジュール）、ビルドなし、外部ライブラリなし。GitHub Pages で配信する想定。
+- 保存：ブラウザ内（IndexedDB）＋JSON書き出し。外部への通信はしない（Content-Security-Policy で禁止）。
+- **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
+
+## 現在の状態：v0.0.1（Phase 0 骨格）
+
+| 範囲 | 状態 |
+| --- | --- |
+| メインメニュー4択（書く／組む／点検する／書き出す）＋右上の設定 | 済 |
+| A-UI-02 Branch Resolve（選んだ項目だけ残り、ほかがフェードアウトしてから遷移。連打防止・矢印キー・モーション軽減） | 済 |
+| F1 文書種別と節の骨格（問題提起→基本の立場→論点→展望→想定反論と応答→結論）、テーゼ一文欄 | 骨格のみ（字数目安の設定はPhase 1） |
+| F6 本文：節ごとの入力・自動保存・文字数 | 最小形（版の保存と比較・注の採番・部品参照はPhase 1） |
+| F5 JSONバックアップ・復元（schema版番号付き）、未バックアップ警告 | 済（Markdown・CSVはPhase 1） |
+| F2 論証部品・論証マップ | データの形のみ（`js/schema.js`）。画面はPhase 1 |
+| F3 整合性チェック | Phase 2 |
+| A-UI-01 起動演出 | 仮実装・既定で無効（`?splash=1` で試し見）。秒数・初回のみ表示は未決 |
+
+## ファイル
+
+| ファイル | 役割 |
+| --- | --- |
+| `index.html` | 画面（1ページ、`#write` などのハッシュで切り替え） |
+| `css/style.css` | 黒基調・深紅の配色、Branch Resolve・起動演出 |
+| `js/app.js` | 画面の制御 |
+| `js/store.js` | IndexedDB への保存（Biblioscope の保存規則を引き継ぐ） |
+| `js/backup.js` | JSONバックアップ・復元・バックアップ警告 |
+| `js/merge.js` | 統合規則（純粋関数） |
+| `js/schema.js` | データの形・文書種別・論証部品の種類と状態・schema版番号 |
+| `js/config.js` | 演出の調整値（A-UI-01／A-UI-02） |
+
+## 保存の規則（Biblioscope から引き継いだもの）
+
+- 記録は ID と更新日時 `updated` を持つ。同じIDは新しい方を採用し、既存の方が新しければ書かない（別タブの新しい変更を消さない）。
+- 削除は墓標（削除日時）を同じトランザクションで残す。削除日時が更新日時以降なら、古いJSONから復活させない。
+- 書き出しは先頭にBOMを付ける（iPadのファイルアプリの文字コード誤判定対策）。
+- 最終書き出しから7日を超え、その後に変更があれば警告する。
+- Biblioscope との違い：localStorage ではなく IndexedDB。タブ間の通知は BroadcastChannel。`navigator.storage.persist()` で自動削除の回避を頼む。
+
+## IndexedDB（データベース名 `amadeus`）
+
+| ストア | 内容 |
+| --- | --- |
+| `documents` | 文書（種別・題目・テーゼ・節） |
+| `parts` | 論証部品（種類・状態・関係・節への割り当て） |
+| `versions` | 名前付きの版（Phase 1） |
+| `deleted` | 墓標 `{key: 'ストア名:ID', store, id, deleted}` |
+| `meta` | 最終バックアップ日時など |
+
+## JSON形式（schema 1）
+
+```json
+{"app": "amadeus", "schema": 1, "exported": "…",
+ "data": {"documents": [], "parts": [], "versions": []},
+ "deleted": {"documents": [{"id": "…", "deleted": "…"}], "parts": [], "versions": []}}
+```
+
+形を変えるときは `SCHEMA` を上げ、`migrate()` に古い形からの変換を足す。
+
+## 試験
+
+PRを出すと GitHub Actions が全試験を実行する。手元では：
+
+```
+npm install && npx playwright install chromium   # 初回のみ
+npm test        # merge（ブラウザ不要）・smoke・restore
+```
+
+Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/google-chrome npm test` のように手元のChromeを指定できる。
+
+- `merge.js`：新しい方が勝つ、削除の非復活など統合規則。
+- `smoke.js`：4択、Branch Resolve（遷移前に他がフェードアウト・連打で二重遷移しない・矢印キー）、文書作成と自動保存・再読込、2タブ、未バックアップ警告、モーション軽減、iPhone幅（320/390/430px）のはみ出しと入力欄16px、CSP違反・外部通信なし。
+- `restore.js`：空の環境へのJSON復元（全項目一致）、削除の非復活、別アプリのJSONの拒否。
+
+## 手元で開く
+
+ESモジュールを使うため `file://` では動かない。`npx http-server` や `python3 -m http.server` で配信して開く。
+
+## ロードマップ
+
+| Phase | 目標 | 目安 |
+| --- | --- | --- |
+| 0 | 要件確定、リポジトリ作成（この骨格） | 2026年12月 |
+| 1 | F1・F2・F5・F6とメインメニュー。『差異論』骨格 v0.3 を入力して試す | 2027年1月 |
+| 2 | F3 整合性チェック | 2027年2〜3月 |
+| 3 | 要旨の執筆に使用 | 2027年4〜5月 |
+| 4 | F4、A-UI-01、Biblioscope・文献ノートとの接続 | 構想 |
