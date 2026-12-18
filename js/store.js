@@ -81,6 +81,33 @@ export async function putMany(store, recs) {
   return n;
 }
 
+// 編集画面からの保存（A-R02）：開いたときの版 base と保存先の現在の版を同じトランザクションで照合し、
+// 一致したときだけ書く。別のタブで先に保存・削除されていたら書かずに理由を返す。
+// 返り値：{ok: true, updated} ／ {ok: false, reason: 'changed' | 'deleted', current}
+export async function putIfUnchanged(store, rec, base) {
+  const stamp = () => { let t = now(); if (base && t <= base) t = new Date(Date.parse(base) + 1).toISOString(); return t; };
+  if (!db) {
+    const old = memory[store].get(rec.id);
+    if (!old) return {ok: false, reason: 'deleted'};
+    if (old.updated !== base) return {ok: false, reason: 'changed', current: old};
+    const r = {...rec, updated: stamp()}; memory[store].set(r.id, r);
+    return {ok: true, updated: r.updated};
+  }
+  const tx = db.transaction([store], 'readwrite'), os = tx.objectStore(store);
+  let result;
+  const g = os.get(rec.id);
+  g.onsuccess = () => {
+    const old = g.result;
+    if (!old) { result = {ok: false, reason: 'deleted'}; return; }
+    if (old.updated !== base) { result = {ok: false, reason: 'changed', current: old}; return; }
+    const r = {...rec, updated: stamp()};
+    os.put(r); result = {ok: true, updated: r.updated};
+  };
+  await done(tx);
+  if (result.ok) channel?.postMessage({store, id: rec.id});
+  return result;
+}
+
 // 削除：墓標を書いてから消す（同じトランザクション）
 export async function remove(store, id, at = now()) {
   return removeMany(store, {[id]: at});
@@ -99,7 +126,7 @@ export async function removeMany(store, tombs) {
     if (old && t >= old.updated) os.delete(id);
   });
   await done(tx);
-  channel?.postMessage({store});
+  channel?.postMessage({store, ids: entries.map(e => e[0])});
 }
 
 // 墓標をストアごとに {id: 削除日時} で返す

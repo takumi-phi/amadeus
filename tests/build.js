@@ -83,6 +83,37 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
   const exported = await p.evaluate(async () => (await import('./js/store.js')).getAll('parts'));
   ok(exported.length === 5, '部品はpartsストアに保存');
 
+  // A-R01：保存中の入力も最後まで保存される
+  const pid = exported.find(x => x.label === '規定は区別を要する').id;
+  await p.goto(url + '#part/' + pid); await p.waitForSelector('[data-screen=part]:not([hidden])');
+  await p.evaluate(() => { self.__slow = 500; });
+  await p.fill('#partText', '一'); await p.waitForTimeout(800);      // 保存中（__slow）に追記する
+  await p.fill('#partText', '一二'); await p.waitForTimeout(1800);
+  await p.evaluate(() => { self.__slow = 0; });
+  const slowText = await p.evaluate(async id => (await (await import('./js/store.js')).get('parts', id)).text, pid);
+  ok(slowText === '一二' && (await p.textContent('#status')).startsWith('保存済み'), '保存中の追記も保存される（A-R01）');
+
+  // A-R02：同じ部品を2つのタブで開き、Bが未保存のうちにAが保存→Bは競合表示・保存しない
+  const q = await p.context().newPage(); watch(q, origin, errs, dialogs);
+  await q.goto(url + '#part/' + pid); await q.waitForSelector('[data-screen=part]:not([hidden])');
+  await q.evaluate(() => { self.__slow = 1500; });                    // Bの保存は遅れて届く
+  await q.fill('#partLabel', 'Bの見出し');                            // Bはまだ保存前
+  await p.fill('#partText', 'Aの内容'); await p.waitForTimeout(900);  // Aが先に保存
+  await q.waitForTimeout(1800);
+  await q.evaluate(() => { self.__slow = 0; });
+  const stored = await p.evaluate(async id => (await (await import('./js/store.js')).get('parts', id)), pid);
+  ok(stored.text === 'Aの内容' && stored.label === '規定は区別を要する', '先に保存したAの内容が残る（A-R02）');
+  ok(await q.locator('#partConflict').isVisible() && !(await q.textContent('#status')).startsWith('保存済み'), '後のBは競合表示で、保存済みにしない');
+  await q.click('#partConflictCopy'); await q.waitForSelector('#partConflict', {state: 'hidden'});
+  ok((await q.inputValue('#partLabel')).startsWith('Bの見出し（競合コピー'), 'Bの入力は別の部品として退避できる');
+  // 入力していないタブは、別のタブの保存に追従する
+  await q.goto(url + '#part/' + pid); await q.waitForSelector('[data-screen=part]:not([hidden])');
+  await p.fill('#partText', 'Aの再保存'); await p.waitForTimeout(900);
+  await q.waitForFunction(() => document.getElementById('partText').value === 'Aの再保存');
+  ok(await q.locator('#partConflict').isHidden(), '入力していなければ別のタブの変更を反映する');
+  await q.close();
+  const exported2 = await p.evaluate(async () => (await import('./js/store.js')).getAll('parts'));
+
   // iPhone幅：はみ出しなし・入力欄16px以上
   for (const w of [320, 390]) {
     await p.setViewportSize({width: w, height: 800});
