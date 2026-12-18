@@ -22,14 +22,17 @@ let fail = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
 const finish = () => process.exit(fail ? 1 : 0);
 // ページの例外・CSP違反・外部への通信を集める
-function watch(p, origin, errs, dialogs = []) {
+function watch(p, origin, errs, dialogs = [], allow = []) {
   p.on('pageerror', e => errs.push('pageerror: ' + e.message));
   p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
-  p.on('request', q => { if (!q.url().startsWith(origin) && !q.url().startsWith('blob:') && !q.url().startsWith('data:')) errs.push('external: ' + q.url()); });
+  p.on('request', q => { if (!q.url().startsWith(origin) && !allow.some(a => q.url().startsWith(a)) && !q.url().startsWith('blob:') && !q.url().startsWith('data:')) errs.push('external: ' + q.url()); });
   p.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
 }
 // 起動演出を飛ばす（演出そのものは smoke.js で試す）
 const noSplash = ctx => ctx.addInitScript(() => { try { sessionStorage.setItem('amadeus.splashShown', '1'); } catch {} });
 // 起動演出なしの新しい環境でページを開く
 const freshPage = async (b, opts = {}) => { const c = await b.newContext(opts); await noSplash(c); return c.newPage(); };
-module.exports = {serve, launch, ok, finish, watch, noSplash, freshPage};
+// 哲学ニュース（news.json）の取得を試験用の中身に差し替える
+const NEWS_URL = 'https://raw.githubusercontent.com/takumi-phi/amadeus/news/news.json';
+const routeNews = (ctx, body) => ctx.route(NEWS_URL, r => r.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify(body)}));
+module.exports = {serve, launch, ok, finish, watch, noSplash, freshPage, NEWS_URL, routeNews};
