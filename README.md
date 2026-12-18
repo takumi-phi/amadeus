@@ -8,7 +8,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。外部への通信はしない（Content-Security-Policy で禁止）。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.5（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索）
+## 現在の状態：v0.0.6（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -45,6 +45,11 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 削除は墓標（削除日時）を同じトランザクションで残す。削除日時が更新日時以降なら、古いJSONから復活させない。
 - 書き出しは先頭にBOMを付ける（iPadのファイルアプリの文字コード誤判定対策）。
 - 最終書き出しから7日を超え、その後に変更があれば警告する。
+- 編集画面からの保存（紅莉栖班レビュー A-R01・A-R02 で修正）：
+  - 編集中の文書オブジェクトは保存後も差し替えない。入力ごとに編集番号を進め、保存はその時点の写しを書く。保存中に入力があれば続けてもう一度保存し、最新の入力まで書き切るまで「保存済み」にしない。画面を移る前・タブを隠す前にも書き切る。
+  - `store.putIfUnchanged(store, rec, base)`：開いたときの版（`updated`）と保存先の現在の版を同じトランザクションで照合し、一致したときだけ書く（新しい `updated` は必ず base より後）。別のタブが先に保存・削除していたら書かずに `{ok:false, reason:'changed'|'deleted'}` を返す。画面は競合を表示し、入力は画面に残したまま「別の文書として保存」で退避するか「最新を開き直す」を選ぶ。
+  - 入力していないタブは、別のタブの保存（BroadcastChannel）に合わせて最新を表示し直す。
+  - JSON取込の新旧判定（新しい方が勝つ）は別の規則のまま。
 - Biblioscope との違い：localStorage ではなく IndexedDB。タブ間の通知は BroadcastChannel。`navigator.storage.persist()` で自動削除の回避を頼む。
 
 ## IndexedDB（データベース名 `amadeus`）
@@ -73,7 +78,7 @@ PRを出すと GitHub Actions が全試験を実行する。手元では：
 
 ```
 npm install && npx playwright install chromium   # 初回のみ
-npm test        # merge（ブラウザ不要）・search・smoke・restore・phone
+npm test        # merge（ブラウザ不要）・search・smoke・editing・restore・phone
 ```
 
 Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/google-chrome npm test` のように手元のChromeを指定できる。
@@ -82,6 +87,7 @@ Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/
 - `search.js`：検索の規則（AND・全角半角・並び順・抜粋・ハイライト）と、メニュー上部の検索バーの操作（Enterで節へ移る・戻ると結果が残る・Escで4択に戻る）。
 - `smoke.js`：起動演出（出る・消える・再読込で出ない・タップで飛ばせる・モーション軽減）、4択、Branch Resolve（遷移前に他がフェードアウト・連打で二重遷移しない・矢印キー）、文書作成と自動保存・再読込、2タブ、未バックアップ警告、モーション軽減、iPhone幅（320/390/430px）のはみ出しと入力欄16px、CSP違反・外部通信なし。
 - `phone.js`：iPhone SE（375×553）で4択が一画面に収まる、タップで選べる、ボタン44px、本文欄が伸びる、上部バーが残る、320〜430pxで横はみ出しなし、manifestとアイコン。実機ではなくChromiumでの模擬。
+- `editing.js`：A-R01（同じ節・別の節への追記、保存中の追記、画面移動直前の追記が、画面・再読込後・JSON復元後で一致）とA-R02（同じ文書の別の欄・同じ欄・古い版のタブ・片方で削除の各場合に先の保存が残り、後の入力は競合表示のうえ退避できる）。
 - `restore.js`：空の環境へのJSON復元（全項目一致）、削除の非復活、別アプリのJSONの拒否。
 
 ## iPhone・iPadで使う
