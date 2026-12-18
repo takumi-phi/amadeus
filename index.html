@@ -90,7 +90,7 @@
     <p><a href="#write">← WRITE</a></p>
     <div id="conflict" class="conflict" role="alert" hidden>
       <p id="conflictMsg"></p>
-      <div class="actions"><button id="conflictCopy" class="primary">別の文書として保存</button><button id="conflictReload">最新を開き直す</button></div>
+      <div class="actions"><button id="conflictRetry" class="primary" hidden>もう一度保存</button><button id="conflictCopy" class="primary">別の文書として保存</button><button id="conflictReload">最新を開き直す</button><button id="conflictLeave" class="danger" hidden>入力を破棄して移動</button></div>
     </div>
     <input id="docTitle" class="title" aria-label="題目">
     <label for="docThesis">テーゼ（一文・必須）</label>
@@ -131,7 +131,7 @@
     <p><a href="#compose" id="partBack">← BUILD</a></p>
     <div id="partConflict" class="conflict" role="alert" hidden>
       <p id="partConflictMsg"></p>
-      <div class="actions"><button id="partConflictCopy" class="primary">別の部品として保存</button><button id="partConflictReload">最新を開き直す</button></div>
+      <div class="actions"><button id="partConflictRetry" class="primary" hidden>もう一度保存</button><button id="partConflictCopy" class="primary">別の部品として保存</button><button id="partConflictReload">最新を開き直す</button><button id="partConflictLeave" class="danger" hidden>入力を破棄して移動</button></div>
     </div>
     <div class="row">
       <select id="partType" aria-label="部品の種類"></select>
@@ -177,7 +177,7 @@
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.8（Phase 0 骨格＋全体検索＋保存の修正＋論証マップ＋哲学ニュース）</dd>
+      <dt>版</dt><dd>v0.0.8.1（Phase 0 骨格＋全体検索＋保存の修正＋論証マップ＋哲学ニュース）</dd>
     </dl>
   </section>
 </main>
