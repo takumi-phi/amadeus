@@ -44,7 +44,11 @@
 
 <main>
   <section id="menu" class="screen" data-screen="menu">
-    <p class="lead">SELECT A BRANCH</p>
+    <div class="search" role="search">
+      <input type="search" id="q" placeholder="SEARCH" aria-label="全体検索（題目・テーゼ・本文・論証部品・版）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <div id="results" class="results" hidden aria-live="polite"></div>
+    </div>
+    <p class="lead" id="lead">SELECT A BRANCH</p>
     <nav class="branches" id="branches" aria-label="メインメニュー">
       <button class="branch" data-to="write"><b>WRITE</b><span>文書一覧・新規・本文</span></button>
       <button class="branch" data-to="compose"><b>BUILD</b><span>論証部品・論証マップ</span></button>
@@ -100,7 +104,7 @@
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.4（Phase 0 骨格）</dd>
+      <dt>版</dt><dd>v0.0.5（Phase 0 骨格）</dd>
     </dl>
   </section>
 </main>

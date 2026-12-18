@@ -2,6 +2,7 @@ import * as store from './store.js';
 import * as backup from './backup.js';
 import {DOC_KINDS, newDocument} from './schema.js';
 import {SPLASH, BRANCH} from './config.js';
+import {search, split} from './search.js';
 
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -22,15 +23,15 @@ function show(name) {
 }
 
 async function route() {
-  const [name, arg] = location.hash.slice(1).split('/');
+  const [name, arg, sub] = location.hash.slice(1).split('/');
   resetBranches();
   switch (name) {
     case 'write': await renderDocList(); show('write'); break;
-    case 'doc': if (await renderDoc(arg)) show('doc'); else location.hash = '#write'; break;
+    case 'doc': if (await renderDoc(arg)) { show('doc'); if (sub) focusSection(sub); } else location.hash = '#write'; break;
     case 'compose': case 'check': show(name); break;
     case 'export': await renderBackup(); show('export'); break;
     case 'settings': await renderSettings(); show('settings'); break;
-    default: show('menu'); $('branches').querySelector('.branch')?.focus({preventScroll: true});
+    default: show('menu'); if ($('q').value) await runSearch(); else $('branches').querySelector('.branch')?.focus({preventScroll: true});
   }
   await renderAlert();
 }
@@ -62,6 +63,47 @@ $('branches').addEventListener('keydown', e => {       // 矢印キーで選択�
   if (i < 0 || !step || resolving) return;
   e.preventDefault(); list[(i + step + list.length) % list.length].focus();
 });
+
+// ---- 全体検索 -----------------------------------------------------------
+let searchTimer = 0, searchSeq = 0;
+async function runSearch() {
+  const q = $('q').value, seq = ++searchSeq;
+  const on = q.trim() !== '';
+  $('results').hidden = !on; $('branches').hidden = on; $('lead').hidden = on;
+  if (!on) return;
+  const data = {documents: await store.getAll('documents'), parts: await store.getAll('parts'), versions: await store.getAll('versions')};
+  if (seq !== searchSeq) return;                // 入力が進んでいたら古い結果は捨てる
+  const r = search(data, q), box = $('results'); box.replaceChildren();
+  if (!r.total) { box.append(el('div', '見つかりません', 'none')); return; }
+  const mark = (text, cls) => { const e = el('span', null, cls); for (const p of split(text, r.terms)) e.append(p.hit ? el('mark', p.text) : document.createTextNode(p.text)); return e; };
+  for (const x of r.results) {
+    const a = el('a'); a.href = x.href;
+    a.append(el('span', x.kind, 'k'), mark(x.label, 'l'));
+    if (x.kind !== 'DOC') a.append(mark(x.snippet, 's'));
+    box.append(a);
+  }
+  if (r.total > r.results.length) box.append(el('div', 'ほか ' + (r.total - r.results.length) + '件。語を足して絞り込んでください。', 'none'));
+}
+$('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 120); });
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { $('q').value = ''; runSearch(); }
+  else if (e.key === 'Enter') { const a = $('results').querySelector('a'); if (a) { e.preventDefault(); a.click(); } }
+  else if (e.key === 'ArrowDown') { const a = $('results').querySelector('a'); if (a) { e.preventDefault(); a.focus(); } }
+});
+$('results').addEventListener('keydown', e => {
+  const list = [...$('results').querySelectorAll('a')], i = list.indexOf(document.activeElement);
+  if (i < 0) return;
+  if (e.key === 'ArrowDown' && list[i + 1]) { e.preventDefault(); list[i + 1].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); (list[i - 1] || $('q')).focus(); }
+});
+// 検索結果から開いた節へ移り、少しの間だけ枠を光らせる
+function focusSection(id) {
+  const ta = document.getElementById('sec-' + id);
+  if (!ta) return;
+  const box = ta.closest('.section');
+  box.scrollIntoView({block: 'center', behavior: reduced.matches ? 'auto' : 'smooth'});
+  box.classList.add('flash'); setTimeout(() => box.classList.remove('flash'), 1600);
+}
 
 // ---- 書く：文書一覧 -----------------------------------------------------
 for (const [k, v] of Object.entries(DOC_KINDS)) $('newKind').append(new Option(v, k, false, k === 'abstract'));
