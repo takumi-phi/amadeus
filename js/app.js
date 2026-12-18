@@ -330,8 +330,9 @@ async function savePart() {
   clearTimeout(partTimer); partTimer = 0;
   if (!part) return;
   try {
-    const okWrite = await store.put('parts', part);
-    part = await store.get('parts', part.id) || part;
+    const saving = part, okWrite = await store.put('parts', saving);
+    // 編集中の部品は差し替えない（保存中の入力を失わない：A-R01）。保存した版の日時だけ反映する
+    if (okWrite) { const stored = await store.get('parts', saving.id); if (stored) { saving.updated = stored.updated; saving.created = stored.created; } }
     await backup.markChanged();
     status(okWrite ? '保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) : '別のタブの新しい変更があるため保存しませんでした。開き直してください。', !okWrite);
   } catch (e) { status('保存に失敗しました。JSONバックアップを出力してください。', true); }

@@ -55,6 +55,10 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
   await p.selectOption('#partStatus', '棄却');
   await p.fill('#partText', '差異とは、区別の成立である。'); await p.waitForTimeout(800);
   ok((await p.textContent('#status')).startsWith('保存済み'), '部品の自動保存');
+  await p.fill('#partText', '差異とは、区別の成立である。追記。'); await p.waitForTimeout(800);
+  await p.fill('#partText', '差異とは、区別の成立である。追記。再追記。'); await p.waitForTimeout(800);
+  const savedText = await p.evaluate(async () => (await (await import('./js/store.js')).getAll('parts')).find(x => x.label === '差異とは').text);
+  ok(savedText.endsWith('再追記。'), '同じ画面での連続追記も保存される（A-R01）');
   await p.click('#partBack'); await p.waitForSelector('[data-screen=compose]:not([hidden])');
   ok(await p.locator('.node[data-status=棄却] a', {hasText: '差異とは'}).count() === 1, '棄却は打ち消し線で区別');
 
