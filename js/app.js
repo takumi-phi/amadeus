@@ -1,7 +1,8 @@
 import * as store from './store.js';
 import * as backup from './backup.js';
 import {DOC_KINDS, newDocument} from './schema.js';
-import {SPLASH, BRANCH} from './config.js';
+import {SPLASH, BRANCH, NEWS} from './config.js';
+import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank} from './news.js';
 import {search, split} from './search.js';
 
 const $ = id => document.getElementById(id);
@@ -31,6 +32,7 @@ async function route() {
     case 'compose': case 'check': show(name); break;
     case 'export': await renderBackup(); show('export'); break;
     case 'settings': await renderSettings(); show('settings'); break;
+    case 'news': show('news'); await renderNews(); break;
     default: show('menu'); if ($('q').value) await runSearch(); else $('branches').querySelector('.branch')?.focus({preventScroll: true});
   }
   await renderAlert();
@@ -69,7 +71,7 @@ let searchTimer = 0, searchSeq = 0;
 async function runSearch() {
   const q = $('q').value, seq = ++searchSeq;
   const on = q.trim() !== '';
-  $('results').hidden = !on; $('branches').hidden = on; $('lead').hidden = on;
+  $('results').hidden = !on; $('branches').hidden = on; $('lead').hidden = on; $('newsLink').hidden = on;
   if (!on) return;
   const data = {documents: await store.getAll('documents'), parts: await store.getAll('parts'), versions: await store.getAll('versions')};
   if (seq !== searchSeq) return;                // 入力が進んでいたら古い結果は捨てる
@@ -199,6 +201,47 @@ $('file').onchange = async () => {
   status('復元しました');
   await route();
 };
+
+// ---- 哲学ニュース：研究分野の関心語で関連する記事を選ぶ ------------------
+let news = null, newsAll = false, newsSeq = 0;
+const kwText = async () => (await store.getMeta('newsKeywords')) ?? DEFAULT_KEYWORDS;
+async function loadNews(force) {
+  if (news && !force) return news;
+  const r = await fetch(NEWS.url, {cache: force ? 'reload' : 'no-cache', credentials: 'omit', referrerPolicy: 'no-referrer'});
+  if (!r.ok) throw Error('HTTP ' + r.status);
+  return news = normalizeNews(await r.json());
+}
+async function renderNews(force = false) {
+  const seq = ++newsSeq, list = $('newsList');
+  const ta = $('newsKeywords'); if (!ta.dataset.loaded) { ta.value = await kwText(); ta.dataset.loaded = '1'; }
+  $('newsRel').setAttribute('aria-pressed', String(!newsAll)); $('newsAll').setAttribute('aria-pressed', String(newsAll));
+  if (!news || force) { $('newsInfo').textContent = '読み込み中…'; list.replaceChildren(); }
+  let data;
+  try { data = await loadNews(force); }
+  catch (e) { if (seq === newsSeq) $('newsInfo').textContent = 'ニュースを読み込めませんでした（オフライン、または初回の取得前）。'; return; }
+  if (seq !== newsSeq) return;
+  const kws = parseKeywords(await kwText());
+  const ranked = rank(data.items, kws, newsAll), relCount = newsAll ? rank(data.items, kws).length : ranked.length;
+  const ok = data.sources.filter(s => s.ok).length;
+  $('newsInfo').textContent = (data.generated ? new Date(data.generated).toLocaleString('ja-JP', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' 取得 · ' : '')
+    + (data.sources.length ? data.sources.length + '誌中' + ok + '誌 · ' : '') + '関連 ' + relCount + '件 / 全 ' + data.items.length + '件';
+  list.replaceChildren();
+  for (const x of ranked.slice(0, NEWS.shown)) {
+    const li = el('li'), a = el('a', x.title);
+    a.href = x.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    const meta = el('small', [x.source, x.date && new Date(x.date).toLocaleDateString('ja-JP')].filter(Boolean).join(' · '));
+    li.append(a, meta);
+    if (x.hits.length) { const h = el('div'); for (const t of x.hits) h.append(el('span', t, 'hit')); li.append(h); }
+    if (x.summary) li.append(el('p', x.summary.length > 160 ? x.summary.slice(0, 160) + '…' : x.summary, 's'));
+    list.append(li);
+  }
+  if (!ranked.length) list.append(el('li', newsAll ? '記事がありません。' : '関心語に当たる記事はありません。「すべて」で全件を見られます。', 'muted'));
+}
+$('newsRel').onclick = () => { newsAll = false; renderNews(); };
+$('newsAll').onclick = () => { newsAll = true; renderNews(); };
+$('newsReload').onclick = () => renderNews(true);
+$('newsKwSave').onclick = async () => { await store.setMeta('newsKeywords', $('newsKeywords').value); status('関心語を保存しました'); renderNews(); };
+$('newsKwReset').onclick = async () => { $('newsKeywords').value = DEFAULT_KEYWORDS; await store.setMeta('newsKeywords', null); status('関心語を既定に戻しました'); renderNews(); };
 
 // ---- 設定・警告 ---------------------------------------------------------
 async function renderSettings() {

@@ -11,3 +11,9 @@ export const BRANCH = {
   scale: 1.08,             // 選択項目の拡大率（案：1.05〜1.12）
   enterMs: 400,            // 次画面のフェードイン（案：300〜500ms）
 };
+// 哲学ニュース。GitHub Actions（news.yml）が毎朝 news ブランチに置く news.json を読む。
+// 読むだけで、関心語・原稿は外へ送らない（CSP の connect-src もこのホストだけ）
+export const NEWS = {
+  url: 'https://raw.githubusercontent.com/takumi-phi/amadeus/news/news.json',
+  shown: 40,               // 一度に並べる件数
+};

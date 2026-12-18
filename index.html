@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -55,6 +55,24 @@
       <button class="branch" data-to="check"><b>INSPECT</b><span>整合性チェック</span></button>
       <button class="branch" data-to="export"><b>EXPORT</b><span>Markdown・CSV・JSON・復元</span></button>
     </nav>
+    <a href="#news" class="newslink" id="newsLink"><b>NEWS</b><span>研究分野に関連する哲学ニュース</span></a>
+  </section>
+
+  <section class="screen" data-screen="news" hidden>
+    <h1>NEWS</h1>
+    <p class="muted" id="newsInfo"></p>
+    <div class="row seg" role="group" aria-label="表示">
+      <button id="newsRel" aria-pressed="true">関連のみ</button>
+      <button id="newsAll" aria-pressed="false">すべて</button>
+      <button id="newsReload">再読込</button>
+    </div>
+    <ul id="newsList" class="list news"></ul>
+    <details class="kw">
+      <summary>関心語（研究分野）を編集</summary>
+      <p class="muted">1行に1語。後ろの数字は重み（既定1）。末尾に * で前方一致。題名での一致は2倍で数える。関心語はこの端末の中だけに置き、外へは送らない。</p>
+      <textarea id="newsKeywords" rows="10" aria-label="関心語" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <p class="actions"><button id="newsKwSave" class="primary">保存</button><button id="newsKwReset">既定に戻す</button></p>
+    </details>
   </section>
 
   <section class="screen" data-screen="write" hidden>
@@ -104,7 +122,7 @@
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.5（Phase 0 骨格）</dd>
+      <dt>版</dt><dd>v0.0.6（Phase 0 骨格）</dd>
     </dl>
   </section>
 </main>

@@ -1,14 +1,16 @@
 // iPhoneのSafari向けの表示試験: node tests/phone.js （要 Playwright + Chromium）
 // 実機ではない。iPhone SE（375×553：Safariのバーを除いた表示域）〜Pro Max幅を模擬する
 const fs = require('fs'), path = require('path');
-const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
+const {serve, launch, ok, finish, watch, noSplash, NEWS_URL, routeNews} = require('./helpers.js');
 (async () => {
   const {server, url} = await serve();
   const origin = url.replace(/\/$/, '');
   const b = await launch();
   const errs = [];
   const ctx = await b.newContext({viewport: {width: 375, height: 553}, isMobile: true, hasTouch: true, deviceScaleFactor: 2}); await noSplash(ctx);
-  const p = await ctx.newPage(); watch(p, origin, errs);
+  await routeNews(ctx, {generated: new Date().toISOString(), sources: [{id: 'x', name: 'Daily Nous', ok: true}],
+    items: [{source: 'x', title: 'A very-long-unbreakable-title-about-differenceandrepetitionandtemporallogicwithoutspaces', link: 'https://example.org/' + 'a'.repeat(200), date: '2026-12-17T00:00:00Z', summary: 'difference '.repeat(40)}]});
+  const p = await ctx.newPage(); watch(p, origin, errs, [], [NEWS_URL]);
   await p.goto(url); await p.waitForSelector('#branches .branch');
 
   const inView = await p.evaluate(() => [...document.querySelectorAll('.branch')].every(e => e.getBoundingClientRect().bottom <= innerHeight));
@@ -39,7 +41,7 @@ const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
 
   for (const w of [320, 375, 390, 430]) {
     await p.setViewportSize({width: w, height: 700});
-    for (const h of ['', '#write', '#export', '#settings']) {
+    for (const h of ['', '#write', '#export', '#settings', '#news']) {
       await p.goto(url + h); await p.waitForTimeout(120);
       const over = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       if (over) ok(false, w + 'px ' + (h || 'メニュー') + '：横はみ出し');

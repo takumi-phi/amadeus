@@ -1,0 +1,32 @@
+name: news
+# 哲学ニュースのRSSを毎朝集め、news.json を news ブランチ（履歴は1コミットだけ）に置く。
+# アプリは raw.githubusercontent.com からそれを読み、研究分野との関連度は端末の中で採点する。
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 毎日 6:00 JST
+  workflow_dispatch:
+  pull_request:
+    paths: ['scripts/**', '.github/workflows/news.yml']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/fetch-news.mjs "$RUNNER_TEMP/news.json"
+      - name: news ブランチへ置く（PRでは取得の確認だけ）
+        if: github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir "$RUNNER_TEMP/pub" && cp "$RUNNER_TEMP/news.json" "$RUNNER_TEMP/pub/" && cd "$RUNNER_TEMP/pub"
+          git init -q -b news && git add news.json
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "news $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" news
