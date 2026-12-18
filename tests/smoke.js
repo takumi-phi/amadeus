@@ -1,16 +1,15 @@
 // 画面・Branch Resolve・保存の試験: node tests/smoke.js （要 Playwright + Chromium）
-const {serve, launch, ok, finish, watch} = require('./helpers.js');
+const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
 (async () => {
   const {server, url} = await serve();
   const origin = url.replace(/\/$/, '');
   const b = await launch();
   const errs = [], dialogs = [];
-  const ctx = await b.newContext({viewport: {width: 1024, height: 768}});
+  const ctx = await b.newContext({viewport: {width: 1024, height: 768}}); await noSplash(ctx);
   const p = await ctx.newPage(); watch(p, origin, errs, dialogs);
   await p.goto(url);
   await p.waitForSelector('#branches .branch');
   ok(await p.locator('#branches .branch').count() === 4, 'メインメニューは4択');
-  ok(await p.locator('#splash').isHidden(), '起動演出は既定で出ない（A-UI-01はMVP後）');
   ok((await p.textContent('#status')).includes('端末内保存が利用できます'), 'IndexedDBが使える');
 
   // A-UI-02：選んだ項目だけ残り、ほかが消えてから遷移。連打しても1回だけ遷移
@@ -54,7 +53,7 @@ const {serve, launch, ok, finish, watch} = require('./helpers.js');
   ok(await p.locator('#alert').isVisible(), '未バックアップの警告が出る');
 
   // モーション軽減：拡大・移動なしで素早く遷移
-  const rm = await b.newContext({reducedMotion: 'reduce'});
+  const rm = await b.newContext({reducedMotion: 'reduce'}); await noSplash(rm);
   const q = await rm.newPage(); watch(q, origin, errs, dialogs);
   await q.goto(url); await q.waitForSelector('#branches .branch');
   const t0 = Date.now(); await q.click('.branch[data-to=check]');
@@ -70,6 +69,24 @@ const {serve, launch, ok, finish, watch} = require('./helpers.js');
       ok(!r.over && !r.small, w + 'px ' + (h || 'メニュー') + '：はみ出しなし・入力欄16px以上');
     }
   }
+
+  // A-UI-01 起動演出：開くたびに1回、再読込では出ない、タップで飛ばせる、裏で画面は用意済み
+  const sp = await (await b.newContext({viewport: {width: 390, height: 844}})).newPage(); watch(sp, origin, errs, dialogs);
+  await sp.goto(url);
+  ok(await sp.locator('#splash').isVisible(), '起動演出が出る');
+  ok(await sp.locator('[data-screen=menu]').isVisible(), '演出の裏でメニューは用意済み');
+  await sp.waitForSelector('#splash', {state: 'hidden', timeout: 3000});
+  ok(true, '起動演出は2秒強で消える');
+  await sp.reload(); await sp.waitForTimeout(150);
+  ok(await sp.locator('#splash').isHidden(), '開いている間の再読込では出ない');
+  const sp2 = await (await b.newContext()).newPage(); watch(sp2, origin, errs, dialogs);
+  await sp2.goto(url); await sp2.waitForSelector('#splash:not([hidden])');
+  const t1 = Date.now(); await sp2.mouse.click(10, 10);
+  await sp2.waitForSelector('#splash', {state: 'hidden'});
+  ok(Date.now() - t1 < 1200, 'タップで飛ばせる（' + (Date.now() - t1) + 'ms）');
+  const rq = await (await b.newContext({reducedMotion: 'reduce'})).newPage(); watch(rq, origin, errs, dialogs);
+  const t2 = Date.now(); await rq.goto(url); await rq.waitForSelector('#splash', {state: 'hidden'});
+  ok(Date.now() - t2 < 1500, 'モーション軽減では短く静止表示（' + (Date.now() - t2) + 'ms）');
 
   ok(errs.length === 0, 'エラー・CSP違反・外部通信なし' + (errs.length ? '：' + errs.join(' | ') : ''));
   await b.close(); server.close(); finish();

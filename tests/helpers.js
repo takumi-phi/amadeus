@@ -28,4 +28,8 @@ function watch(p, origin, errs, dialogs = []) {
   p.on('request', q => { if (!q.url().startsWith(origin) && !q.url().startsWith('blob:') && !q.url().startsWith('data:')) errs.push('external: ' + q.url()); });
   p.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
 }
-module.exports = {serve, launch, ok, finish, watch};
+// 起動演出を飛ばす（演出そのものは smoke.js で試す）
+const noSplash = ctx => ctx.addInitScript(() => { try { sessionStorage.setItem('amadeus.splashShown', '1'); } catch {} });
+// 起動演出なしの新しい環境でページを開く
+const freshPage = async (b, opts = {}) => { const c = await b.newContext(opts); await noSplash(c); return c.newPage(); };
+module.exports = {serve, launch, ok, finish, watch, noSplash, freshPage};

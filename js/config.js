@@ -1,8 +1,9 @@
-// 演出の調整値。A-UI-01 は「MVPの後」と決定済みで、秒数・初回のみ表示はまだ未決（仮置き）。
+// 演出の調整値。
+// 2026-12-18 拓未の要望で既定オン。
 export const SPLASH = {
-  enabled: false,          // A-UI-01 起動タイトル演出。MVP後に有効化する（?splash=1 で試し見できる）
-  ms: 1800,                // 仮：提案値 1.5〜2秒の中間
-  firstLaunchOnly: true,   // 仮：初回起動時のみ
+  enabled: true,           // A-UI-01 起動タイトル演出（タップ・キーでスキップ可）
+  ms: 1900,                // 提案値 1.5〜2秒の範囲
+  oncePerLaunch: true,     // アプリを開くたびに1回。開いている間の再読込では出さない（sessionStorage）
 };
 // A-UI-02 Branch Resolve（MVPに含む）。必須は「選んだ項目だけ残り、ほかがフェードアウトしてから遷移」
 export const BRANCH = {

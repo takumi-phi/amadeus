@@ -176,14 +176,21 @@ async function renderAlert() {
   $('alert').hidden = !msgs.length;
 }
 
-// ---- A-UI-01 起動演出（既定は無効。?splash=1 で試し見） ---------------------
+// ---- A-UI-01 起動演出（?splash=1 で必ず表示） ------------------------------
+const SPLASH_SEEN = 'amadeus.splashShown';
 async function splash() {
   const force = new URLSearchParams(location.search).has('splash');
-  if (!force && (!SPLASH.enabled || (SPLASH.firstLaunchOnly && await store.getMeta('launched')))) return;
+  let seen = false; try { seen = sessionStorage.getItem(SPLASH_SEEN) === '1'; } catch {}
+  if (!force && (!SPLASH.enabled || (SPLASH.oncePerLaunch && seen))) return;
+  try { sessionStorage.setItem(SPLASH_SEEN, '1'); } catch {}
   const s = $('splash'); s.hidden = false;
-  const skip = new Promise(r => { s.onclick = r; addEventListener('keydown', r, {once: true}); });
-  await Promise.race([wait(reduced.matches ? 300 : SPLASH.ms), skip]);
-  s.classList.add('out'); await wait(300); s.hidden = true;
+  let skip;
+  const skipped = new Promise(r => { skip = r; });
+  s.addEventListener('pointerdown', skip, {once: true});
+  addEventListener('keydown', skip, {once: true});
+  await Promise.race([wait(reduced.matches ? 400 : SPLASH.ms), skipped]);
+  removeEventListener('keydown', skip);
+  s.classList.add('out'); await wait(reduced.matches ? 0 : 350); s.hidden = true;
 }
 
 // ---- 起動 ---------------------------------------------------------------
@@ -195,6 +202,4 @@ store.onChange(async () => { if (!location.hash.startsWith('#doc/')) await route
 
 await store.open();
 status(store.storageOK ? '端末内保存が利用できます' : '端末内保存を確認できません。一時保存のみです', !store.storageOK);
-await splash();
-await store.setMeta('launched', true);
-await route();
+await Promise.all([splash(), route()]); // 演出の裏で画面を用意しておく

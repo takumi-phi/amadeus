@@ -1,13 +1,13 @@
 // iPhoneのSafari向けの表示試験: node tests/phone.js （要 Playwright + Chromium）
 // 実機ではない。iPhone SE（375×553：Safariのバーを除いた表示域）〜Pro Max幅を模擬する
 const fs = require('fs'), path = require('path');
-const {serve, launch, ok, finish, watch} = require('./helpers.js');
+const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
 (async () => {
   const {server, url} = await serve();
   const origin = url.replace(/\/$/, '');
   const b = await launch();
   const errs = [];
-  const ctx = await b.newContext({viewport: {width: 375, height: 553}, isMobile: true, hasTouch: true, deviceScaleFactor: 2});
+  const ctx = await b.newContext({viewport: {width: 375, height: 553}, isMobile: true, hasTouch: true, deviceScaleFactor: 2}); await noSplash(ctx);
   const p = await ctx.newPage(); watch(p, origin, errs);
   await p.goto(url); await p.waitForSelector('#branches .branch');
 

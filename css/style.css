@@ -59,13 +59,24 @@ button.danger{color:var(--accent-hi)}
 .screen.entering{animation:enter var(--enter) ease both}
 @keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
-/* ---- A-UI-01 起動演出（MVP後。既定は無効） ---- */
-.splash{position:fixed;inset:0;z-index:10;background:#000;display:grid;place-items:center;transition:opacity .3s}
+/* ---- A-UI-01 起動演出：三つの信号線が一点に収束し、選ばれた一本だけが先へ伸びる（Branch Resolveと同じ思想） ---- */
+.splash{position:fixed;inset:0;z-index:10;background:#000;display:grid;place-items:center;transition:opacity .35s ease;cursor:pointer}
 .splash.out{opacity:0}
-.splash .frame{position:absolute;width:min(70vw,520px);fill:none;stroke:var(--accent);stroke-width:.6;stroke-dasharray:600;stroke-dashoffset:600;animation:draw 1.2s ease forwards}
-.splash .logo{letter-spacing:.6em;font-weight:300;font-size:clamp(20px,5vw,34px);opacity:0;animation:rise .8s .6s ease forwards}
+.splash-inner{display:grid;justify-items:center;gap:18px;width:min(78vw,480px)}
+.mark{width:100%;overflow:visible}
+.mark .ln{fill:none;stroke:var(--accent);stroke-width:1.1;stroke-dasharray:1;stroke-dashoffset:1}
+.mark .alt{animation:draw .55s ease-out forwards,drop .35s .75s ease forwards}
+.mark .main{stroke:var(--accent-hi);animation:draw .55s ease-out forwards}
+.mark .out{stroke:var(--accent-hi);animation:draw .5s .6s ease-in-out forwards}
+.mark .node{fill:var(--accent-hi);opacity:0;transform-origin:96px 40px;animation:node .5s .5s ease forwards}
+.mark .corner{fill:none;stroke:var(--muted);stroke-width:.8;opacity:0;animation:fadein .4s .9s ease forwards}
+.splash .logo{font-weight:300;font-size:clamp(22px,6vw,34px);letter-spacing:.9em;margin-right:-.9em;opacity:0;animation:logo .7s .85s cubic-bezier(.2,.7,.2,1) forwards}
+.splash .sub{font-size:10px;letter-spacing:.35em;margin-right:-.35em;color:var(--muted);opacity:0;animation:fadein .5s 1.15s ease forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
-@keyframes rise{to{opacity:1}}
+@keyframes drop{to{opacity:0}}
+@keyframes node{0%{opacity:0;transform:scale(.2)}60%{opacity:1;transform:scale(1.8)}100%{opacity:1;transform:scale(1)}}
+@keyframes fadein{to{opacity:1}}
+@keyframes logo{from{opacity:0;letter-spacing:1.4em;margin-right:-1.4em;filter:blur(4px)}to{opacity:1;letter-spacing:.6em;margin-right:-.6em;filter:none}}
 
 /* モーション軽減：簡易遷移（拡大・移動・ぼかしなし、短いフェードのみ） */
 @media (prefers-reduced-motion:reduce){
@@ -73,7 +84,9 @@ button.danger{color:var(--accent-hi)}
   .screen.entering{animation:none}
   .branches.resolving .branch:not(.chosen){transform:none;filter:none}
   .branches.resolving .branch.chosen{transform:none}
-  .splash .frame,.splash .logo{animation:none;stroke-dashoffset:0;opacity:1}
+  .splash *{animation:none!important}
+  .mark .ln,.mark .node,.mark .corner,.splash .logo,.splash .sub{stroke-dashoffset:0;opacity:1}
+  .mark .alt{opacity:0}
 }
 /* ---- iPhone（狭い画面） ---- */
 @media (max-width:520px){

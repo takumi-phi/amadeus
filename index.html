@@ -19,8 +19,20 @@
 </head>
 <body>
 <div id="splash" class="splash" hidden aria-hidden="true">
-  <svg class="frame" viewBox="0 0 200 120" aria-hidden="true"><path d="M10 60 H70 L85 30 H190 M10 60 H70 L85 90 H190" /><rect x="40" y="20" width="120" height="80" /></svg>
-  <div class="logo">AMADEUS</div>
+  <div class="splash-inner">
+    <svg class="mark" viewBox="0 0 240 80" aria-hidden="true">
+      <path class="ln alt" pathLength="1" d="M4 8 H40 L96 40" />
+      <path class="ln alt" pathLength="1" d="M4 72 H40 L96 40" />
+      <path class="ln main" pathLength="1" d="M4 40 H96" />
+      <path class="ln out" pathLength="1" d="M96 40 H236" />
+      <circle class="node" cx="96" cy="40" r="3.2" />
+      <rect class="corner" x="170" y="36" width="8" height="8" />
+      <path class="corner" d="M120 22 V16 H128 M228 22 V16 H220 M120 58 V64 H128 M228 58 V64 H220" />
+    </svg>
+    <div class="logo">AMADEUS</div>
+    <div class="sub">PHILOSOPHICAL WRITING SYSTEM</div>
+  </div>
+</div>
 </div>
 
 <header class="bar">
@@ -88,7 +100,7 @@
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.2（Phase 0 骨格）</dd>
+      <dt>版</dt><dd>v0.0.3（Phase 0 骨格）</dd>
     </dl>
   </section>
 </main>

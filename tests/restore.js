@@ -1,7 +1,7 @@
 // 空からの復元: node tests/restore.js （要 Playwright + Chromium）
 // 環境AでJSONを書き出し、保存領域が空の環境B（Safariの7日制限で消えた後・ホーム画面アプリへの移行を想定）で読み込む
 const fs = require('fs'), os = require('os'), path = require('path');
-const {serve, launch, ok, finish, watch} = require('./helpers.js');
+const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
 (async () => {
   const {server, url} = await serve();
   const origin = url.replace(/\/$/, '');
@@ -12,7 +12,7 @@ const {serve, launch, ok, finish, watch} = require('./helpers.js');
     const r = indexedDB.open('amadeus'); r.onsuccess = () => { const q = r.result.transaction('documents').objectStore('documents').getAll(); q.onsuccess = () => res(q.result.sort((a, b) => a.id < b.id ? -1 : 1)); };
   }));
 
-  const A = await (await b.newContext({acceptDownloads: true})).newPage(); watch(A, origin, errs, dialogs);
+  const A = await freshPage(b, {acceptDownloads: true}); watch(A, origin, errs, dialogs);
   await A.goto(url + '#write'); await A.waitForSelector('[data-screen=write]:not([hidden])');
   for (const t of ['残す文書', '消す文書']) {
     await A.goto(url + '#write'); await A.waitForSelector('[data-screen=write]:not([hidden])');
@@ -32,7 +32,7 @@ const {serve, launch, ok, finish, watch} = require('./helpers.js');
   await A.waitForTimeout(200);
   ok(await A.locator('#alert').isHidden(), '書き出し後は警告が消える');
 
-  const B = await (await b.newContext()).newPage(); watch(B, origin, errs, dialogs);
+  const B = await freshPage(b); watch(B, origin, errs, dialogs);
   await B.goto(url + '#export'); await B.waitForSelector('[data-screen=export]:not([hidden])');
   ok((await dump(B)).length === 0, '環境B：空で開始');
   dialogs.length = 0;
