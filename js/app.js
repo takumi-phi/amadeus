@@ -1,5 +1,6 @@
 import * as store from './store.js';
 import * as backup from './backup.js';
+import * as bib from './biblioscope.js';
 import {DOC_KINDS, newDocument} from './schema.js';
 import {SPLASH, BRANCH} from './config.js';
 
@@ -87,10 +88,12 @@ $('newDoc').onclick = async () => {
 };
 
 // ---- 書く：本文（F6の最小形：節ごとの入力・自動保存・文字数） ----------
-let current = null, saveTimer = 0;
+let current = null, saveTimer = 0, lastField = null;
 async function renderDoc(id) {
   current = await store.get('documents', id);
   if (!current) return false;
+  lastField = null;
+  await renderSources();
   $('docTitle').value = current.title;
   $('docThesis').value = current.thesis;
   const box = $('sections'); box.replaceChildren();
@@ -100,7 +103,9 @@ async function renderDoc(id) {
     lab.append(document.createTextNode(s.title), c);
     ta.value = s.body;
     const upd = () => { c.textContent = count(ta.value) + '字' + (s.target ? ' / 目安 ' + s.target + '字' : ''); };
-    ta.oninput = () => { s.body = ta.value; upd(); grow(ta); scheduleSave(); };
+    // 保存のたびに current は読み直した新しいオブジェクトになるので、節はIDで引き直す（古い節に書いて変更を失わない）
+    ta.oninput = () => { const sec = current.sections.find(x => x.id === s.id); if (sec) sec.body = ta.value; upd(); grow(ta); scheduleSave(); };
+    ta.onfocus = () => { lastField = ta; };
     upd();
     wrap.append(lab, ta); box.append(wrap);
   }
@@ -130,8 +135,48 @@ $('deleteDoc').onclick = async () => {
   current = null; location.hash = '#write';
 };
 
+// ---- 書く：文献メモ（Biblioscopeの写し）から引用を挿入 --------------------
+let sources = [];
+async function renderSources() {
+  sources = await store.getAll('sources');
+  $('srcCount').textContent = '(' + sources.length + ')';
+  renderSourceList();
+}
+function renderSourceList() {
+  const ul = $('srcList'); ul.replaceChildren();
+  const hits = bib.search(sources, $('srcQuery').value).slice(0, 100);
+  for (const n of hits) {
+    const li = el('li'), box = el('div', null, 'src'), head = el('b');
+    if (n.priority) head.append(el('span', '★ ', 'star'));
+    head.append(document.createTextNode(n.book + (n.author ? ' · ' + n.author : '')));
+    box.append(head);
+    const where = [n.volume, n.page, n.topic].filter(Boolean).join(' · ');
+    if (where) box.append(el('p', where));
+    const gist = n.quote || n.claim || n.concept;
+    if (gist) box.append(el('p', gist.length > 90 ? gist.slice(0, 90) + '…' : gist));
+    const btn = el('button', '引用を挿入');
+    btn.onclick = () => insertSource(n);
+    li.append(box, btn); ul.append(li);
+  }
+  if (!hits.length) ul.append(el('li', sources.length ? '該当するメモがありません。' : 'まだ同期していません。「EXPORT」の「Biblioscopeから同期」で取り込めます。', 'muted'));
+}
+$('srcQuery').oninput = renderSourceList;
+// 最後に触れた節のカーソル位置へ入れる。まだどこにも触れていなければ「論点」の末尾
+function insertSource(n) {
+  const fields = [...document.querySelectorAll('#sections textarea')];
+  const ta = fields.includes(lastField) ? lastField : fields[current.sections.findIndex(s => s.role === 'issues')] || fields[0];
+  if (!ta) return;
+  const text = bib.insertion(n), at = lastField === ta ? ta.selectionEnd : ta.value.length;
+  ta.value = ta.value.slice(0, at) + text + ta.value.slice(at);
+  ta.dispatchEvent(new Event('input'));
+  ta.focus({preventScroll: false}); ta.setSelectionRange(at + text.length, at + text.length);
+  lastField = ta;
+}
+
 // ---- 書き出す：JSONバックアップ・復元 -----------------------------------
 async function renderBackup() {
+  const last = await bib.lastSync(), n = (await store.getAll('sources')).length;
+  $('syncInfo').textContent = last ? '最終同期：' + new Date(last).toLocaleString('ja-JP') + ' · 文献メモ ' + n + '件' : 'Biblioscopeとはまだ同期していません。';
   const s = await backup.backupState();
   $('backupInfo').textContent = s.last ? '最終バックアップ：' + new Date(s.last).toLocaleString('ja-JP') + '（' + (s.days ? s.days + '日前' : '今日') + '）' : 'JSONバックアップはまだありません。';
   $('backupInfo').className = s.warn ? 'status warn' : 'muted';
@@ -145,7 +190,7 @@ $('file').onchange = async () => {
   let plan;
   try { plan = await backup.planImport(await f.text()); }
   catch (e) { alert('JSONを読み込めませんでした。Amadeusのバックアップ形式を確認してください。\n' + e.message); return; }
-  const names = {documents: '文書', parts: '論証部品', versions: '版'};
+  const names = {documents: '文書', parts: '論証部品', versions: '版', sources: '文献メモ'};
   let msg = plan.total + '件を読み込みます。';
   for (const [s, p] of Object.entries(plan.stores)) {
     if (!p.records.length && !p.removed) continue;
@@ -156,6 +201,37 @@ $('file').onchange = async () => {
   await backup.applyImport(plan);
   status('復元しました');
   await route();
+};
+
+// ---- 書き出す：Biblioscopeから同期（片方向） -------------------------------
+async function syncFrom(src) {
+  const p = await bib.plan(src);
+  const s = p.stores.sources;
+  if (!s.added && !s.updated && !s.removed) {
+    await bib.apply(p);   // 変化なしでも最終同期日時は残す
+    status('Biblioscopeと同期済み（変更なし）');
+    return renderBackup();
+  }
+  if (!confirm(bib.describe(p) + '\n\n同期しますか？')) return;
+  await bib.apply(p);
+  status('Biblioscopeから同期しました');
+  await renderBackup(); await renderAlert();
+}
+$('syncLocal').onclick = async () => {
+  let src;
+  try { src = bib.readLocal(); } catch (e) { alert(e.message); return; }
+  if (!src) { alert('この端末（このブラウザ）にはBiblioscopeのメモが見つかりません。\nホーム画面のアプリや別の端末で使っている場合は、Biblioscopeで「JSONバックアップ」を出力し、「BiblioscopeのJSONを読む」で取り込んでください。'); return; }
+  await syncFrom(src);
+};
+$('syncFile').onclick = () => $('bibFile').click();
+$('bibFile').onchange = async () => {
+  const f = $('bibFile').files[0];
+  $('bibFile').value = '';
+  if (!f) return;
+  let src;
+  try { src = bib.parseJSON(await f.text()); }
+  catch (e) { alert('JSONを読み込めませんでした。BiblioscopeのJSONバックアップを選んでください。\n' + e.message); return; }
+  await syncFrom(src);
 };
 
 // ---- 設定・警告 ---------------------------------------------------------
@@ -198,7 +274,11 @@ document.documentElement.style.setProperty('--fade', BRANCH.fadeMs + 'ms');
 document.documentElement.style.setProperty('--enter', BRANCH.enterMs + 'ms');
 document.documentElement.style.setProperty('--scale', BRANCH.scale);
 addEventListener('hashchange', route);
-store.onChange(async () => { if (!location.hash.startsWith('#doc/')) await route(); else status('別のタブで変更がありました', true); });
+store.onChange(async m => {
+  if (!location.hash.startsWith('#doc/')) await route();
+  else if (m?.store === 'sources') await renderSources(); // 文献メモの同期は本文に影響しない
+  else status('別のタブで変更がありました', true);
+});
 
 await store.open();
 status(store.storageOK ? '端末内保存が利用できます' : '端末内保存を確認できません。一時保存のみです', !store.storageOK);

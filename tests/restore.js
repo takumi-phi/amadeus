@@ -28,7 +28,7 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
   const raw = fs.readFileSync(bk, 'utf8');
   ok(raw.charCodeAt(0) === 0xFEFF, 'BOM付き');
   const j = JSON.parse(raw.slice(1));
-  ok(j.app === 'amadeus' && j.schema === 1 && j.deleted.documents.length === 1, 'schema版番号と削除記録を含む');
+  ok(j.app === 'amadeus' && j.schema === 2 && j.deleted.documents.length === 1 && Array.isArray(j.data.sources), 'schema版番号と削除記録を含む');
   await A.waitForTimeout(200);
   ok(await A.locator('#alert').isHidden(), '書き出し後は警告が消える');
 

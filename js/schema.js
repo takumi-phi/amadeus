@@ -3,10 +3,11 @@
 import {isDate} from './merge.js';
 
 export const APP = 'amadeus';
-export const SCHEMA = 1;            // JSONバックアップの形式版。形を変えたら上げ、migrate() に変換を足す
+export const SCHEMA = 2;            // JSONバックアップの形式版。形を変えたら上げ、migrate() に変換を足す（2：sources を追加）
 export const DB_NAME = 'amadeus';
-export const DB_VERSION = 1;        // IndexedDBの版。ストアを増やしたら上げる
-export const STORES = ['documents', 'parts', 'versions']; // バックアップ・統合の対象
+export const DB_VERSION = 2;        // IndexedDBの版。ストアを増やしたら上げる（2：sources）
+export const STORES = ['documents', 'parts', 'versions', 'sources']; // バックアップ・統合の対象
+// sources：Biblioscopeから同期した点検読書メモの写し。正本はBiblioscope側で、Amadeusでは編集しない
 export const BACKUP_WARN_DAYS = 7;  // 最終書き出しからこの日数を超えたら警告（Biblioscopeと同じ）
 
 // F1：文書種別と節の骨格（問題提起→基本の立場→論点→展望→想定反論と応答→結論）
@@ -70,7 +71,17 @@ function normalizeVersion(x) {
   return v;
 }
 
-export const NORMALIZE = {documents: normalizeDocument, parts: normalizePart, versions: normalizeVersion};
+// Biblioscopeのメモ（JSON v1/v2・localStorage）と同じ欄。IDもBiblioscopeのものをそのまま使う
+export const SOURCE_FIELDS = ['book', 'author', 'translator', 'edition', 'volume', 'page', 'topic', 'claim', 'quote', 'concept', 'question', 'connection'];
+export function normalizeSource(x) {
+  const n = base(x);
+  if (typeof x.book !== 'string' || !x.book.trim()) throw Error('書名がない');
+  for (const f of SOURCE_FIELDS) n[f] = str(x[f]);
+  n.priority = x.priority === true;
+  return n;
+}
+
+export const NORMALIZE = {documents: normalizeDocument, parts: normalizePart, versions: normalizeVersion, sources: normalizeSource};
 
 // 新規文書：F1の骨格を入れて作る
 export function newDocument(kind = 'paper', title = '') {
@@ -81,8 +92,9 @@ export function newDocument(kind = 'paper', title = '') {
   };
 }
 
-// 古い schema のバックアップを現在の形へ変換する。今は schema 1 しかない
+// 古い schema のバックアップを現在の形へ変換する
 export function migrate(data) {
+  if (data.schema === 1) data = {...data, schema: 2, data: {...data.data, sources: []}, deleted: {...data.deleted, sources: []}}; // 1→2：sources なし
   if (data.schema === SCHEMA) return data;
   throw Error('対応していない形式版です（schema ' + data.schema + '）');
 }

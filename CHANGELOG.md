@@ -1,5 +1,14 @@
 # 変更履歴
 
+## v0.0.5（2026-12-18）Biblioscope同期
+- Biblioscopeの点検読書メモを取り込めるようにした（片方向：Biblioscope → Amadeus）。拓未の要望で、ロードマップPhase 4の接続を前倒し。
+  - 「EXPORT」に「この端末のBiblioscopeから同期」（同じオリジンのlocalStorageを直接読む）と「BiblioscopeのJSONを読む」（v1/v2）を追加。
+  - 同じIDは新しい方、Biblioscopeで消したメモは消える、古いJSONから復活しない。何度読んでも重複しない。
+- 文書画面に「SOURCES」欄：文献メモを検索し、「引用を挿入」で本文のカーソル位置に引用と出典（著者『書名』、訳者訳、巻、頁）を入れる。
+- JSONバックアップを schema 2 に（`sources` を追加）。schema 1 のバックアップも読める。IndexedDBは版2。
+- 修正：一度自動保存したあとに別の節を編集すると、その変更が保存されないことがあった（保存後に読み直した文書ではなく古い節に書いていた）。
+- 試験 sync.js を追加。
+
 ## v0.0.4（2026-12-18）メニューを英語に
 - メニューと各画面の見出しを英語にした（WRITE／BUILD／INSPECT／EXPORT／SETTINGS）。拓未の要望。各項目の説明は日本語のまま。
 

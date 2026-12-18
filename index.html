@@ -49,7 +49,7 @@
       <button class="branch" data-to="write"><b>WRITE</b><span>文書一覧・新規・本文</span></button>
       <button class="branch" data-to="compose"><b>BUILD</b><span>論証部品・論証マップ</span></button>
       <button class="branch" data-to="check"><b>INSPECT</b><span>整合性チェック</span></button>
-      <button class="branch" data-to="export"><b>EXPORT</b><span>Markdown・CSV・JSON・復元</span></button>
+      <button class="branch" data-to="export"><b>EXPORT</b><span>JSON・復元・Biblioscope同期</span></button>
     </nav>
   </section>
 
@@ -69,6 +69,12 @@
     <input id="docTitle" class="title" aria-label="題目">
     <label for="docThesis">テーゼ（一文・必須）</label>
     <textarea id="docThesis" rows="2"></textarea>
+    <details id="srcPanel" class="sources">
+      <summary>SOURCES <span class="muted">Biblioscopeの文献メモ <span id="srcCount"></span></span></summary>
+      <input id="srcQuery" type="search" placeholder="書名・著者・概念などで絞り込む" aria-label="文献メモを検索">
+      <p class="muted small" id="srcHint">挿入先：最後に触れた節のカーソル位置。メモは「EXPORT」の「Biblioscopeから同期」で取り込む。</p>
+      <ul id="srcList" class="list srclist"></ul>
+    </details>
     <div id="sections"></div>
     <p class="actions"><button id="deleteDoc" class="danger">この文書を削除</button></p>
   </section>
@@ -92,6 +98,16 @@
       <input type="file" id="file" accept=".json,application/json" hidden>
     </p>
     <p class="muted">原稿のMarkdown、理論ノート用CSV、点検結果のMarkdownはPhase 1で追加する。</p>
+
+    <h2>SYNC · BIBLIOSCOPE</h2>
+    <p class="muted small">Biblioscopeの点検読書メモをAmadeusに写し、本文から引用できるようにする（Biblioscope → Amadeus の片方向）。何度同期しても重複しない。Biblioscopeで直した・消したメモは次の同期で反映される。</p>
+    <div id="syncInfo" class="muted"></div>
+    <p class="actions">
+      <button id="syncLocal" class="primary">この端末のBiblioscopeから同期</button>
+      <button id="syncFile">BiblioscopeのJSONを読む</button>
+      <input type="file" id="bibFile" accept=".json,application/json" hidden>
+    </p>
+    <p class="muted small">「この端末から」はSafariの同じ環境で両方を開いているときに使える。ホーム画面のアプリ同士や、iPhoneとiPadの間では、Biblioscopeの「JSONバックアップ」を読む。</p>
   </section>
 
   <section class="screen" data-screen="settings" hidden>
@@ -100,7 +116,7 @@
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.4（Phase 0 骨格）</dd>
+      <dt>版</dt><dd>v0.0.5（Phase 0 骨格＋Biblioscope同期）</dd>
     </dl>
   </section>
 </main>

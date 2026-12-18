@@ -45,6 +45,21 @@ button.danger{color:var(--accent-hi)}
 .kv{display:grid;grid-template-columns:6em 1fr;gap:6px 12px}
 .kv dt{color:var(--muted)}.kv dd{margin:0}
 
+h2{font-size:15px;font-weight:500;letter-spacing:.28em;margin:32px 0 8px;padding-top:16px;border-top:1px solid var(--line)}
+.small{font-size:12px}
+/* ---- 文献メモ（Biblioscopeから同期した写し） ---- */
+.sources{margin-top:16px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--panel)}
+.sources summary{cursor:pointer;padding:10px 0;min-height:44px;letter-spacing:.2em;font-size:13px;display:flex;align-items:center;gap:8px}
+.sources summary .muted{letter-spacing:0}
+.sources[open]{padding-bottom:8px}
+.srclist{margin:8px 0;max-height:50vh;overflow:auto}
+.srclist li{display:flex;gap:10px;align-items:flex-start}
+.srclist .src{flex:1;min-width:0;overflow-wrap:anywhere}
+.srclist .src b{display:block;font-weight:600}
+.srclist .src p{margin:2px 0;font-size:13px;color:var(--muted)}
+.srclist button{flex:none;font-size:12px;padding:6px 10px}
+.star{color:var(--accent-hi)}
+
 /* ---- A-UI-02 Branch Resolve ---- */
 .lead{color:var(--muted);letter-spacing:.2em;margin:24px 0 12px}
 .branches{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative}

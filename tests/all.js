@@ -1,6 +1,6 @@
 // すべての試験を順に実行する: node tests/all.js （merge以外は Playwright + Chromium が必要）
 const {spawnSync} = require('child_process'), path = require('path');
-const files = ['merge', 'smoke', 'restore', 'phone'];
+const files = ['merge', 'smoke', 'restore', 'phone', 'sync'];
 const failed = [];
 for (const f of files) {
   const r = spawnSync(process.execPath, [path.join(__dirname, f + '.js')], {encoding: 'utf8'});
