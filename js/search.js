@@ -48,7 +48,7 @@ function entries({documents = [], parts = [], versions = []}) {
   }
   for (const p of parts) {
     out.push({kind: 'PART', label: p.type + (p.label ? '：' + p.label : '') + ' · ' + p.status + (p.docId && docTitle.has(p.docId) ? ' · ' + docTitle.get(p.docId) : ''),
-      text: [p.label, p.text].filter(Boolean).join('　'), href: p.docId && docTitle.has(p.docId) ? '#doc/' + p.docId : '#compose', rank: 2, updated: p.updated});
+      text: [p.label, p.text].filter(Boolean).join('　'), href: '#part/' + p.id, rank: 2, updated: p.updated});
   }
   for (const v of versions) out.push({kind: 'VERSION', label: (docTitle.get(v.docId) || '') + ' › 版', text: v.name, href: '#doc/' + v.docId, rank: 4, updated: v.updated});
   return out;

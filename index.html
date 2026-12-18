@@ -83,7 +83,58 @@
 
   <section class="screen" data-screen="compose" hidden>
     <h1>BUILD</h1>
-    <p class="muted">論証部品（テーゼ・定義・公理・前提・命題・論証・想定反論・応答・問い）と論証マップ。Phase 1（2027年1月）で実装する。</p>
+    <p class="muted" id="buildEmpty">先に「WRITE」で文書を作ってください。論証部品は文書ごとにまとめる。</p>
+    <div id="buildBody">
+      <label for="buildDoc">文書</label>
+      <select id="buildDoc"></select>
+
+      <h2>MAP</h2>
+      <p class="muted small">テーゼから、それを支える根拠・定義と、向けられた反論・応答を枝に並べる。部品をタップすると編集できる。</p>
+      <p class="actions tight"><button id="treeOpen">すべて開く</button><button id="treeClose">すべて閉じる</button></p>
+      <p class="muted" id="treeEmpty">まだ論証部品がありません。下の「部品を追加」から始めてください。</p>
+      <p class="status warn" id="treeCycle" hidden></p>
+      <div id="tree" class="tree"></div>
+
+      <h2>部品を追加</h2>
+      <div class="row">
+        <select id="newPartType" aria-label="部品の種類"></select>
+        <input id="newPartLabel" placeholder="見出し（短い名前・任意）" aria-label="見出し">
+      </div>
+      <textarea id="newPartText" rows="2" placeholder="内容" aria-label="内容"></textarea>
+      <div class="row">
+        <select id="newPartRel" aria-label="関係"></select>
+        <select id="newPartTo" aria-label="つなぐ先"></select>
+      </div>
+      <p class="actions"><button id="newPart" class="primary">ADD</button></p>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="part" hidden>
+    <p><a href="#compose" id="partBack">← BUILD</a></p>
+    <div id="partConflict" class="conflict" role="alert" hidden>
+      <p id="partConflictMsg"></p>
+      <div class="actions"><button id="partConflictCopy" class="primary">別の部品として保存</button><button id="partConflictReload">最新を開き直す</button></div>
+    </div>
+    <div class="row">
+      <select id="partType" aria-label="部品の種類"></select>
+      <select id="partStatus" aria-label="状態"></select>
+    </div>
+    <label for="partLabel">見出し</label>
+    <input id="partLabel">
+    <label for="partText">内容</label>
+    <textarea id="partText" rows="3"></textarea>
+    <label for="partSection">割り当てる節</label>
+    <select id="partSection"></select>
+    <h2>関係</h2>
+    <ul id="partRels" class="rels"></ul>
+    <div class="row">
+      <select id="relType" aria-label="関係"></select>
+      <select id="relTo" aria-label="つなぐ先"></select>
+      <button id="addRel">つなぐ</button>
+    </div>
+    <h2>この部品に向けられた関係</h2>
+    <ul id="partIncoming" class="rels"></ul>
+    <p class="actions"><button id="deletePart" class="danger">この部品を削除</button></p>
   </section>
 
   <section class="screen" data-screen="check" hidden>
@@ -108,7 +159,7 @@
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.6（Phase 0 骨格）</dd>
+      <dt>版</dt><dd>v0.0.7（Phase 0 骨格＋全体検索＋保存の修正＋論証マップ）</dd>
     </dl>
   </section>
 </main>
