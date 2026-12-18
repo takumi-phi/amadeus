@@ -24,10 +24,25 @@ function show(name) {
   }
 }
 
+// A-R04：移動を取り消して元の編集画面に戻す。行き先は pendingMove に覚え、「入力を破棄して移動」で続けられる
+let pendingMove = '';
+function holdMove(kind, id, show) {
+  pendingMove = location.hash || '#';
+  history.replaceState(null, '', '#' + kind + '/' + id); // hashchange を起こさずに元の画面のURLへ戻す
+  show(null, true);
+}
 async function route() {
   const [name, arg, sub] = location.hash.slice(1).split('/');
-  if (current && !(name === 'doc' && arg === current.id)) { await flushDoc(); current = null; } // 移る前に書き切る
-  if (part && !(name === 'part' && arg === part.id)) { await flushPart(); part = null; }
+  // 移る前に書き切る。競合・保存失敗で書けない入力が残るときは移動を取り消し、編集画面と入力を保つ（A-R04）
+  if (current && !(name === 'doc' && arg === current.id)) {
+    if (await flushDoc() !== 'ok') { holdMove('doc', current.id, showConflict); return; }
+    current = null;
+  }
+  if (part && !(name === 'part' && arg === part.id)) {
+    if (await flushPart() !== 'ok') { holdMove('part', part.id, showPartConflict); return; }
+    part = null;
+  }
+  pendingMove = '';
   resetBranches();
   switch (name) {
     case 'write': await renderDocList(); show('write'); break;
@@ -145,8 +160,8 @@ const dirty = () => edits !== savedEdits;
 async function renderDoc(id) {
   const d = await store.get('documents', id);
   if (!d) return false;
-  current = d; base = d.updated; edits = savedEdits = 0; conflict = null;
-  $('conflict').hidden = true;
+  current = d; base = d.updated; edits = savedEdits = 0;
+  hideConflict();
   $('docTitle').value = current.title;
   $('docThesis').value = current.thesis;
   const box = $('sections'); box.replaceChildren();
@@ -168,13 +183,13 @@ $('docThesis').oninput = () => { current.thesis = $('docThesis').value; grow($('
 function scheduleSave() {
   edits++;
   clearTimeout(saveTimer);
-  if (conflict) return;                        // 競合中は自動保存しない（入力は画面に残る）
+  if (conflict && conflict !== 'error') return; // 競合中は自動保存しない（入力は画面に残る）。保存失敗なら入力のたびに再試行する
   status('未保存…');
   saveTimer = setTimeout(saveDoc, 600);
 }
 async function saveDoc() {
   clearTimeout(saveTimer); saveTimer = 0;
-  if (!current || conflict || !dirty()) return;
+  if (!current || (conflict && conflict !== 'error') || !dirty()) return;
   if (saving) { await saving; return saveDoc(); } // 保存中なら終わってから最新の入力を保存する
   const doc = current, snapEdits = edits, snap = structuredClone(doc);
   saving = (async () => {
@@ -184,35 +199,60 @@ async function saveDoc() {
       if (doc !== current) return;               // 保存中に別の文書へ移った
       if (r.ok) {
         base = doc.updated = r.updated; savedEdits = snapEdits;
+        if (conflict === 'error') hideConflict();
         await backup.markChanged();
         if (dirty()) { status('未保存…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveDoc, 600); }
         else status('保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}));
       } else showConflict(r.reason);
-    } catch (e) { status('保存に失敗しました。入力は画面に残っています。JSONバックアップを出力してください。', true); }
+    } catch (e) { if (doc === current) showConflict('error'); }
   })();
   try { await saving; } finally { saving = null; }
 }
-// 画面を離れる前に、保存待ち・保存中のものを書き切る
-async function flushDoc() { if (saving) await saving; if (current && dirty() && !conflict) await saveDoc(); }
-function showConflict(reason) {
-  conflict = reason;
-  $('conflictMsg').textContent = reason === 'deleted'
-    ? 'この文書は別のタブで削除されました。この画面の入力は保存していません。'
-    : 'この文書は別のタブで先に保存されました。上書きを防ぐため、この画面の入力は保存していません。';
-  $('conflict').hidden = false;
-  status('競合のため保存していません', true);
+// 画面を離れる前に、保存待ち・保存中のものを書き切る。結果を返す：'ok' か、書けずに残った理由（A-R04）
+async function flushDoc() {
+  if (saving) await saving;
+  if (current && dirty() && (!conflict || conflict === 'error')) await saveDoc();
+  return !current || !dirty() ? 'ok' : (conflict || 'error');
 }
+const MSG = {
+  deleted: 'は別のタブで削除されました。この画面の入力は保存していません。',
+  changed: 'は別のタブで先に保存されました。上書きを防ぐため、この画面の入力は保存していません。',
+  error: 'を保存できませんでした（端末の保存領域を確認してください）。入力は画面に残っています。',
+};
+const HELD = ' 保存していない入力があるため、移動を止めました。';
+// reason を省くと今の理由のまま。held なら移動を止めたことを添え、「入力を破棄して移動」を出す
+function showConflict(reason, held = false) {
+  if (reason) conflict = reason;
+  $('conflictMsg').textContent = 'この文書' + MSG[conflict] + (held ? HELD : '');
+  $('conflictRetry').hidden = conflict !== 'error';
+  $('conflictLeave').hidden = !held;
+  $('conflict').hidden = false;
+  status(conflict === 'error' ? '保存に失敗しました' : '競合のため保存していません', true);
+}
+function hideConflict() { conflict = null; $('conflict').hidden = true; $('conflictLeave').hidden = true; }
+// 移動を止めていたら、片づいたあとで元の行き先へ進む
+function resumeMove() { const to = pendingMove; pendingMove = ''; if (to && to !== location.hash) location.hash = to; }
+$('conflictRetry').onclick = async () => {
+  await saveDoc();
+  if (!dirty()) { hideConflict(); resumeMove(); }
+};
+$('conflictLeave').onclick = () => {
+  if (!confirm('この画面の保存していない入力を破棄して移動しますか？\n（残したいときは「別の文書として保存」）')) return;
+  clearTimeout(saveTimer); savedEdits = edits; hideConflict(); current = null; resumeMove();
+};
 $('conflictCopy').onclick = async () => {        // 退避：この画面の内容を別の文書として保存する
   const t = now(), copy = {...structuredClone(current), id: crypto.randomUUID(), created: t, updated: t,
     title: (current.title || '無題') + '（競合コピー ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) + '）'};
-  await store.put('documents', copy, {touch: false});
+  try { if (!(await store.put('documents', copy, {touch: false}))) throw Error('書けない'); }
+  catch { status('退避に失敗しました。入力は画面に残っています。', true); return; } // 退避できなければ何も捨てない
   await backup.markChanged();
-  savedEdits = edits; conflict = null; current = null;
+  pendingMove = '';
+  savedEdits = edits; hideConflict(); current = null;
   location.hash = '#doc/' + copy.id;
 };
 $('conflictReload').onclick = async () => {
   if (dirty() && !confirm('この画面の保存していない入力は消えます。最新を開き直しますか？\n（残したいときは「別の文書として保存」）')) return;
-  const id = current.id; current = null;
+  const id = current.id; current = null; pendingMove = '';
   if (await renderDoc(id)) status('最新を開き直しました'); else location.hash = '#write';
 };
 // 別のタブで保存・削除されたとき：入力していなければ最新に追従し、入力中なら保存時に競合として扱う
@@ -228,6 +268,10 @@ async function onOtherTab(msg) {
   await renderDoc(current.id); status('別のタブの変更を反映しました');
 }
 addEventListener('pagehide', () => { flushDoc(); });
+// 書けない入力が残ったまま閉じようとしたら止める（A-R04）
+addEventListener('beforeunload', e => {
+  if ((current && dirty() && conflict) || (part && partDirty() && partConflict)) { e.preventDefault(); e.returnValue = ''; }
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushDoc(); });
 $('deleteDoc').onclick = async () => {
   if (!current || !confirm('「' + (current.title || '無題') + '」を削除しますか？')) return;
@@ -356,8 +400,8 @@ async function updatePart(id, fn) {
 async function renderPart(id) {
   const p = await store.get('parts', id);
   if (!p) return false;
-  part = p; partBase = p.updated; partEdits = partSavedEdits = 0; partConflict = null;
-  $('partConflict').hidden = true;
+  part = p; partBase = p.updated; partEdits = partSavedEdits = 0;
+  hidePartConflict();
   buildDocId = part.docId;
   $('partBack').href = '#compose/' + part.docId;
   $('partType').value = part.type; $('partStatus').value = part.status;
@@ -411,13 +455,13 @@ $('addRel').onclick = () => {
 function changePart(immediate = false) {
   partEdits++;
   clearTimeout(partTimer);
-  if (partConflict) return;                    // 競合中は自動保存しない（入力は画面に残る）
+  if (partConflict && partConflict !== 'error') return; // 競合中は自動保存しない。保存失敗なら入力のたびに再試行する
   status('未保存…');
   if (immediate) savePart(); else partTimer = setTimeout(savePart, 600);
 }
 async function savePart() {
   clearTimeout(partTimer); partTimer = 0;
-  if (!part || partConflict || !partDirty()) return;
+  if (!part || (partConflict && partConflict !== 'error') || !partDirty()) return;
   if (partSaving) { await partSaving; return savePart(); } // 保存中なら終わってから最新の入力を保存する
   const p = part, snapEdits = partEdits, snap = structuredClone(p);
   partSaving = (async () => {
@@ -427,34 +471,50 @@ async function savePart() {
       if (p !== part) return;                     // 保存中に別の画面へ移った
       if (r.ok) {
         partBase = p.updated = r.updated; partSavedEdits = snapEdits;
+        if (partConflict === 'error') hidePartConflict();
         await backup.markChanged();
         if (partDirty()) { status('未保存…'); clearTimeout(partTimer); partTimer = setTimeout(savePart, 600); }
         else status('保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}));
       } else showPartConflict(r.reason);
-    } catch (e) { status('保存に失敗しました。入力は画面に残っています。JSONバックアップを出力してください。', true); }
+    } catch (e) { if (p === part) showPartConflict('error'); }
   })();
   try { await partSaving; } finally { partSaving = null; }
 }
-async function flushPart() { if (partSaving) await partSaving; if (part && partDirty() && !partConflict) await savePart(); }
-function showPartConflict(reason) {
-  partConflict = reason;
-  $('partConflictMsg').textContent = reason === 'deleted'
-    ? 'この部品は別のタブで削除されました。この画面の入力は保存していません。'
-    : 'この部品は別のタブで先に保存されました。上書きを防ぐため、この画面の入力は保存していません。';
-  $('partConflict').hidden = false;
-  status('競合のため保存していません', true);
+async function flushPart() {
+  if (partSaving) await partSaving;
+  if (part && partDirty() && (!partConflict || partConflict === 'error')) await savePart();
+  return !part || !partDirty() ? 'ok' : (partConflict || 'error');
 }
+function showPartConflict(reason, held = false) {
+  if (reason) partConflict = reason;
+  $('partConflictMsg').textContent = 'この部品' + MSG[partConflict] + (held ? HELD : '');
+  $('partConflictRetry').hidden = partConflict !== 'error';
+  $('partConflictLeave').hidden = !held;
+  $('partConflict').hidden = false;
+  status(partConflict === 'error' ? '保存に失敗しました' : '競合のため保存していません', true);
+}
+function hidePartConflict() { partConflict = null; $('partConflict').hidden = true; $('partConflictLeave').hidden = true; }
+$('partConflictRetry').onclick = async () => {
+  await savePart();
+  if (!partDirty()) { hidePartConflict(); resumeMove(); }
+};
+$('partConflictLeave').onclick = () => {
+  if (!confirm('この画面の保存していない入力を破棄して移動しますか？\n（残したいときは「別の部品として保存」）')) return;
+  clearTimeout(partTimer); partSavedEdits = partEdits; hidePartConflict(); part = null; resumeMove();
+};
 $('partConflictCopy').onclick = async () => {    // 退避：この画面の内容を別の部品として保存する
   const t = now(), copy = {...structuredClone(part), id: uid(), created: t, updated: t,
     label: (part.label || partName(part, 16)) + '（競合コピー ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) + '）'};
-  await store.put('parts', copy, {touch: false});
+  try { if (!(await store.put('parts', copy, {touch: false}))) throw Error('書けない'); }
+  catch { status('退避に失敗しました。入力は画面に残っています。', true); return; }
   await backup.markChanged();
-  partSavedEdits = partEdits; partConflict = null; part = null;
+  pendingMove = '';
+  partSavedEdits = partEdits; hidePartConflict(); part = null;
   location.hash = '#part/' + copy.id;
 };
 $('partConflictReload').onclick = async () => {
   if (partDirty() && !confirm('この画面の保存していない入力は消えます。最新を開き直しますか？\n（残したいときは「別の部品として保存」）')) return;
-  const id = part.id, docId = part.docId; part = null;
+  const id = part.id, docId = part.docId; part = null; pendingMove = '';
   if (await renderPart(id)) status('最新を開き直しました'); else location.hash = '#compose/' + docId;
 };
 // 別のタブで部品が保存・削除されたとき：この部品なら文書と同じ扱い、ほかの部品なら関係の一覧だけ描き直す

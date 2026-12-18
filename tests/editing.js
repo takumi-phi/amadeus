@@ -92,6 +92,54 @@ const sec = (pg, i) => pg.locator('#sections textarea').nth(i);
   all = await dumpDocs(B);
   ok(all.some(x => x.id !== id && x.sections[2].body === '削除後のBの入力'), 'A-R02 削除済みでも入力を別の文書として退避できる');
 
+  // ---- A-R04：競合・保存失敗のまま画面を移っても入力を失わない ----
+  const E = await ctx.newPage(), F = await ctx.newPage(); watch(E, origin, errs, dialogs); watch(F, origin, errs, dialogs);
+  await E.goto(url + '#write'); await E.waitForSelector('[data-screen=write]:not([hidden])');
+  await E.fill('#newTitle', '移動試験'); await E.click('#newDoc'); await E.waitForSelector('[data-screen=doc]:not([hidden])');
+  const id4 = (await E.evaluate(() => location.hash)).split('/')[1];
+  const get4 = async () => (await dumpDocs(E)).find(d => d.id === id4);
+  await F.goto(url + '#write'); await F.waitForSelector('#docList a');
+  await F.click('#docList a >> text=移動試験'); await F.waitForSelector('[data-screen=doc]:not([hidden])');
+  await sec(E, 0).fill('Eの保存'); await E.waitForTimeout(300);
+  await sec(F, 0).fill('Fの下書き全文'); await F.waitForTimeout(900);
+  ok(await F.locator('#conflict').isVisible(), 'A-R04 前提：Fは競合中');
+  // 一覧へ移ろうとする → 止まる
+  await F.click('a[href="#write"]'); await F.waitForTimeout(400);
+  ok(await F.evaluate(() => location.hash) === '#doc/' + id4 && await F.locator('[data-screen=doc]').isVisible(), 'A-R04 競合中に一覧へ移ろうとすると移動を取り消す');
+  ok(await sec(F, 0).inputValue() === 'Fの下書き全文' && await F.locator('#conflictLeave').isVisible() && (await F.textContent('#conflictMsg')).includes('移動を止めました'), 'A-R04 入力全文が残り、移動を止めたことと「破棄して移動」を示す');
+  // メニューのロゴ・ブラウザの戻るでも同じ
+  await F.click('#home'); await F.waitForTimeout(400);
+  ok(await F.evaluate(() => location.hash) === '#doc/' + id4 && await sec(F, 0).inputValue() === 'Fの下書き全文', 'A-R04 メニューへの移動も取り消す');
+  await F.goBack(); await F.waitForTimeout(400);
+  ok(await F.locator('[data-screen=doc]').isVisible() && await sec(F, 0).inputValue() === 'Fの下書き全文', 'A-R04 ブラウザの戻るでも入力が残る');
+  ok((await get4()).sections[0].body === 'Eの保存', 'A-R04 先に保存したEの内容は維持');
+  // 退避 → 再読込後も全文一致
+  await F.click('#conflictCopy'); await F.waitForTimeout(500);
+  const cid = (await F.evaluate(() => location.hash)).split('/')[1];
+  await F.reload(); await F.waitForSelector('[data-screen=doc]:not([hidden])');
+  ok(cid !== id4 && await sec(F, 0).inputValue() === 'Fの下書き全文' && (await dumpDocs(F)).find(d => d.id === cid).sections[0].body === 'Fの下書き全文', 'A-R04 退避した下書きは再読込後も全文一致');
+  // 明示的な破棄で移動できる
+  await F.goto(url + '#doc/' + id4); await F.waitForSelector('[data-screen=doc]:not([hidden])');
+  await sec(E, 1).fill('Eの二回目'); await E.waitForTimeout(300);
+  await sec(F, 1).fill('捨てる下書き'); await F.waitForTimeout(900);
+  await F.click('a[href="#write"]'); await F.waitForTimeout(300);
+  dialogs.length = 0; await F.click('#conflictLeave'); await F.waitForTimeout(400);
+  ok(dialogs.some(m => m.includes('破棄して移動')) && await F.evaluate(() => location.hash) === '#write' && (await get4()).sections[1].body === 'Eの二回目', 'A-R04 確認のうえ破棄すると元の行き先へ移り、保存内容は変わらない');
+  // 保存の例外：保存済みにせず、再試行で保存され、そのあと移動できる
+  await E.goto(url + '#doc/' + id4); await E.waitForSelector('[data-screen=doc]:not([hidden])');
+  await E.evaluate(() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { this.transaction.abort(); }; });
+  await sec(E, 2).fill('失敗中の入力'); await E.waitForTimeout(900);
+  ok(!(await E.textContent('#status')).startsWith('保存済み') && await E.locator('#conflictRetry').isVisible(), 'A-R04 保存失敗：保存済みにせず「もう一度保存」を出す');
+  await E.click('a[href="#write"]'); await E.waitForTimeout(400);
+  ok(await E.evaluate(() => location.hash) === '#doc/' + id4 && await sec(E, 2).inputValue() === '失敗中の入力', 'A-R04 保存失敗中は移動を止めて入力を保つ');
+  await E.evaluate(() => { IDBObjectStore.prototype.put = window.__put; });
+  await E.click('#conflictRetry'); await E.waitForTimeout(500);
+  ok((await get4()).sections[2].body === '失敗中の入力' && await E.evaluate(() => location.hash) === '#write', 'A-R04 再試行で保存され、止めていた移動を続ける');
+  // 正常時は従来どおり移動できる
+  await E.goto(url + '#doc/' + id4); await E.waitForSelector('[data-screen=doc]:not([hidden])');
+  await sec(E, 3).fill('ふつうの入力'); await E.click('a[href="#write"]'); await E.waitForTimeout(400);
+  ok(await E.evaluate(() => location.hash) === '#write' && (await get4()).sections[3].body === 'ふつうの入力', 'A-R04 正常時はそのまま移動し、入力も保存される');
+
   ok(errs.length === 0, 'エラー・CSP違反・外部通信なし' + (errs.length ? '：' + errs.join(' | ') : ''));
   await b.close(); server.close(); finish();
 })().catch(e => { console.log('FAIL ' + e.stack.split('\n').slice(0, 3).join(' ')); process.exit(1); });
