@@ -98,6 +98,13 @@ export function normalize(data) {
   return {generated: Number.isFinite(Date.parse(data.generated)) ? data.generated : '', sources, items};
 }
 
+// 日本語の要約と紅莉栖班の【応用案】を分ける（応用案は著者の主張ではないので別に表示する）
+export function splitIdea(s) {
+  const i = (s || '').indexOf('【応用案】');
+  if (i < 0) return {summary: (s || '').trim(), idea: ''};
+  return {summary: s.slice(0, i).trim(), idea: s.slice(i + 5).trim()};
+}
+
 // 記事に付いているタグを一覧の順で返す（絞り込みの選択肢）
 export const usedTags = items => TAGS.filter(t => items.some(x => x.tags?.includes(t)));
 
