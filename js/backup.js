@@ -47,21 +47,26 @@ export async function planImport(text) {
     }
     const inDel = {};
     for (const t of Array.isArray(data.deleted?.[s]) ? data.deleted[s] : []) if (t && typeof t.id === 'string' && isDate(t.deleted)) inDel[t.id] = t.deleted;
-    const have = await store.getAll(s);
-    const before = new Map(have.map(r => [r.id, r]));
-    const m = mergeRecords(have, cur[s], ok, inDel);
-    const after = new Map(m.records.map(r => [r.id, r]));
-    let added = 0, updated = 0, blocked = 0;
-    for (const r of ok) {
-      if (!after.has(r.id)) { if (m.deleted[r.id]) blocked++; continue; }
-      if (after.get(r.id) !== r) continue;
-      before.has(r.id) ? updated++ : added++;
-    }
-    const removed = [...before.keys()].filter(id => !after.has(id)).length;
-    plan.stores[s] = {records: ok, deleted: inDel, added, updated, removed, blocked};
+    plan.stores[s] = await planStore(s, ok, inDel, cur[s]);
     plan.total += ok.length;
   }
   return plan;
+}
+
+// 1つのストアについて、取り込んだら何件が新規・更新・削除になるかを数える。まだ書かない
+export async function planStore(s, ok, inDel, curDel) {
+  const have = await store.getAll(s);
+  const before = new Map(have.map(r => [r.id, r]));
+  const m = mergeRecords(have, curDel, ok, inDel);
+  const after = new Map(m.records.map(r => [r.id, r]));
+  let added = 0, updated = 0, blocked = 0;
+  for (const r of ok) {
+    if (!after.has(r.id)) { if (m.deleted[r.id]) blocked++; continue; }
+    if (after.get(r.id) !== r) continue;
+    before.has(r.id) ? updated++ : added++;
+  }
+  const removed = [...before.keys()].filter(id => !after.has(id)).length;
+  return {records: ok, deleted: inDel, added, updated, removed, blocked};
 }
 
 export async function applyImport(plan) {

@@ -8,7 +8,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。外部への通信はしない（Content-Security-Policy で禁止）。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.5（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索）
+## 現在の状態：v0.0.6（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋Biblioscope同期）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -22,6 +22,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | F3 整合性チェック | Phase 2 |
 | iPhoneのSafari：4択が一画面に収まる、タップ領域44px、ノッチ・ホームバーを避ける、上部バー固定、本文欄が入力に合わせて伸びる | 済 |
 | ホーム画面に追加（アイコン・単体表示。`manifest.webmanifest`） | 済 |
+| Biblioscope同期（片方向：Biblioscope → Amadeus）：点検読書メモを写し（`sources`）として取り込み、WRITEの文書画面の「SOURCES」から検索して本文に引用と出典を挿入する。読み込み元は「この端末のBiblioscope」（同じオリジンの localStorage）か BiblioscopeのJSONバックアップ（v1/v2） | 済（2026-12-18 拓未の要望でPhase 4の接続を前倒し） |
 | A-UI-01 起動演出：三本の信号線が一点に収束し、一本だけが先へ伸びてロゴが浮かぶ。約1.9秒、アプリを開くたびに1回（開いている間の再読込では出ない）、タップ・キーで飛ばせる、モーション軽減では静止表示 | 済（2026-12-18 拓未の要望で既定オン。`?splash=1` で必ず表示） |
 
 ## ファイル
@@ -36,6 +37,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | `js/merge.js` | 統合規則（純粋関数） |
 | `js/search.js` | 全体検索（純粋関数） |
 | `js/schema.js` | データの形・文書種別・論証部品の種類と状態・schema版番号 |
+| `js/biblioscope.js` | Biblioscopeからの同期（JSON・同じ端末のlocalStorage）、出典表記、文献メモの検索 |
 | `js/config.js` | 演出の調整値（A-UI-01／A-UI-02） |
 | `manifest.webmanifest`・`icons/` | ホーム画面に追加したときの名前・アイコン・単体表示 |
 
@@ -54,18 +56,28 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | `documents` | 文書（種別・題目・テーゼ・節） |
 | `parts` | 論証部品（種類・状態・関係・節への割り当て） |
 | `versions` | 名前付きの版（Phase 1） |
+| `sources` | Biblioscopeから同期した点検読書メモの写し（IDはBiblioscopeのまま。Amadeusでは編集しない） |
 | `deleted` | 墓標 `{key: 'ストア名:ID', store, id, deleted}` |
 | `meta` | 最終バックアップ日時など |
 
-## JSON形式（schema 1）
+## JSON形式（schema 2）
 
 ```json
-{"app": "amadeus", "schema": 1, "exported": "…",
- "data": {"documents": [], "parts": [], "versions": []},
- "deleted": {"documents": [{"id": "…", "deleted": "…"}], "parts": [], "versions": []}}
+{"app": "amadeus", "schema": 2, "exported": "…",
+ "data": {"documents": [], "parts": [], "versions": [], "sources": []},
+ "deleted": {"documents": [{"id": "…", "deleted": "…"}], "parts": [], "versions": [], "sources": []}}
 ```
 
-形を変えるときは `SCHEMA` を上げ、`migrate()` に古い形からの変換を足す。
+形を変えるときは `SCHEMA` を上げ、`migrate()` に古い形からの変換を足す。schema 1（sources なし）のバックアップもそのまま読める。
+
+## Biblioscopeとの同期
+
+- 向き：Biblioscope → Amadeus の片方向。メモの正本はBiblioscope。Amadeusは写しを持ち、本文への引用に使うだけで、メモを書き換えない（Biblioscope側のデータにも触れない）。
+- 「EXPORT」→「SYNC · BIBLIOSCOPE」：
+  - **この端末のBiblioscopeから同期**：Biblioscope（`takumi-phi.github.io/biblioscope/`）とAmadeusは同じオリジンなので、Safariの同じ環境で使っていれば `biblioscope.notes.v1`・`biblioscope.deleted.v1` を直接読める。通信はしない。
+  - **BiblioscopeのJSONを読む**：ホーム画面のアプリ同士、iPhoneとiPadの間など保存場所が違うときは、Biblioscopeの「JSONバックアップ」（version 1/2）を読む。
+- 統合規則は他のストアと同じ。何度同期しても重複しない。Biblioscopeで直したメモは更新日時が新しい方が勝ち、消したメモは削除記録で消える。古いJSONから復活・巻き戻りはしない。
+- 文書画面の「SOURCES」：書名・著者・概念などで絞り込み（全角半角・大小を無視、空白区切りで全語）、精読候補（★）が先頭。「引用を挿入」で、最後に触れた節のカーソル位置へ `「引用」（著者『書名』、訳者訳、版、巻、頁）` を入れる（引用欄が空なら出典のみ）。まだどの節にも触れていなければ「論点」の末尾。
 
 ## 試験
 
@@ -73,7 +85,7 @@ PRを出すと GitHub Actions が全試験を実行する。手元では：
 
 ```
 npm install && npx playwright install chromium   # 初回のみ
-npm test        # merge（ブラウザ不要）・search・smoke・restore・phone
+npm test        # merge（ブラウザ不要）・search・smoke・restore・phone・sync
 ```
 
 Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/google-chrome npm test` のように手元のChromeを指定できる。
@@ -83,6 +95,7 @@ Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/
 - `smoke.js`：起動演出（出る・消える・再読込で出ない・タップで飛ばせる・モーション軽減）、4択、Branch Resolve（遷移前に他がフェードアウト・連打で二重遷移しない・矢印キー）、文書作成と自動保存・再読込、2タブ、未バックアップ警告、モーション軽減、iPhone幅（320/390/430px）のはみ出しと入力欄16px、CSP違反・外部通信なし。
 - `phone.js`：iPhone SE（375×553）で4択が一画面に収まる、タップで選べる、ボタン44px、本文欄が伸びる、上部バーが残る、320〜430pxで横はみ出しなし、manifestとアイコン。実機ではなくChromiumでの模擬。
 - `restore.js`：空の環境へのJSON復元（全項目一致）、削除の非復活、別アプリのJSONの拒否。
+- `sync.js`：BiblioscopeのJSON（v2）からの初回同期・再同期で重複なし・編集と削除の反映・古いJSONで巻き戻らない、同じ端末のlocalStorageからの同期（Biblioscope側は書き換えない）、文献メモの検索、引用の挿入位置と自動保存、文献メモを含むバックアップと復元、schema 1 の読込、320px幅。データはダミー。
 
 ## iPhone・iPadで使う
 
