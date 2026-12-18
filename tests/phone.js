@@ -19,9 +19,9 @@ const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
   // タップで選べる（Branch Resolve）
   await p.tap('.branch[data-to=write]');
   await p.waitForFunction(() => location.hash === '#write');
-  ok(true, 'タップで「書く」へ遷移');
+  ok(true, 'タップでWRITEへ遷移');
   const btnH = await p.evaluate(() => Math.min(...[...document.querySelectorAll('[data-screen=write] button')].map(e => e.getBoundingClientRect().height)));
-  ok(btnH >= 44, '「書く」のボタンは高さ44px以上（' + btnH + 'px）');
+  ok(btnH >= 44, 'WRITEのボタンは高さ44px以上（' + btnH + 'px）');
   const tw = await p.evaluate(() => document.getElementById('newTitle').getBoundingClientRect().width);
   ok(tw > 300, '題目欄が横幅いっぱい（' + Math.round(tw) + 'px）');
 

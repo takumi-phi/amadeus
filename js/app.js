@@ -167,10 +167,10 @@ async function renderSettings() {
 }
 async function renderAlert() {
   const msgs = [];
-  if (!store.storageOK) msgs.push('端末内に保存できません。ページを閉じる前に「書き出す」からJSONバックアップを出力してください。');
+  if (!store.storageOK) msgs.push('端末内に保存できません。ページを閉じる前に「EXPORT」からJSONバックアップを出力してください。');
   else {
     const s = await backup.backupState();
-    if (s.warn) msgs.push(s.last ? s.days + '日以上バックアップしていません。「書き出す」からJSONバックアップを出力してください。' : 'まだJSONバックアップがありません。ブラウザのデータが消えると復元できません。');
+    if (s.warn) msgs.push(s.last ? s.days + '日以上バックアップしていません。「EXPORT」からJSONバックアップを出力してください。' : 'まだJSONバックアップがありません。ブラウザのデータが消えると復元できません。');
   }
   $('alert').textContent = msgs.join(' ');
   $('alert').hidden = !msgs.length;

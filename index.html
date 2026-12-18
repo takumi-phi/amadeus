@@ -38,34 +38,34 @@
 <header class="bar">
   <a href="#" class="brand" id="home" aria-label="メインメニューへ">AMADEUS</a>
   <span class="status" id="status" role="status" aria-live="polite"></span>
-  <a href="#settings" class="gear" id="settingsLink" aria-label="設定">設定</a>
+  <a href="#settings" class="gear" id="settingsLink" aria-label="設定">SETTINGS</a>
 </header>
 <div id="alert" class="alert" role="alert" hidden></div>
 
 <main>
   <section id="menu" class="screen" data-screen="menu">
-    <p class="lead">何をする？</p>
+    <p class="lead">SELECT A BRANCH</p>
     <nav class="branches" id="branches" aria-label="メインメニュー">
-      <button class="branch" data-to="write"><b>書く</b><span>文書一覧・新規・本文</span></button>
-      <button class="branch" data-to="compose"><b>組む</b><span>論証部品・論証マップ</span></button>
-      <button class="branch" data-to="check"><b>点検する</b><span>整合性チェック</span></button>
-      <button class="branch" data-to="export"><b>書き出す</b><span>Markdown・CSV・JSON・復元</span></button>
+      <button class="branch" data-to="write"><b>WRITE</b><span>文書一覧・新規・本文</span></button>
+      <button class="branch" data-to="compose"><b>BUILD</b><span>論証部品・論証マップ</span></button>
+      <button class="branch" data-to="check"><b>INSPECT</b><span>整合性チェック</span></button>
+      <button class="branch" data-to="export"><b>EXPORT</b><span>Markdown・CSV・JSON・復元</span></button>
     </nav>
   </section>
 
   <section class="screen" data-screen="write" hidden>
-    <h1>書く</h1>
+    <h1>WRITE</h1>
     <div class="row newdoc">
       <input id="newTitle" placeholder="題目（あとで変えられる）" aria-label="題目">
       <select id="newKind" aria-label="文書の種類"></select>
-      <button id="newDoc" class="primary">新規作成</button>
+      <button id="newDoc" class="primary">NEW</button>
     </div>
     <ul id="docList" class="list"></ul>
     <p class="muted" id="docEmpty">まだ文書がありません。</p>
   </section>
 
   <section class="screen" data-screen="doc" hidden>
-    <p><a href="#write">← 文書一覧</a></p>
+    <p><a href="#write">← WRITE</a></p>
     <input id="docTitle" class="title" aria-label="題目">
     <label for="docThesis">テーゼ（一文・必須）</label>
     <textarea id="docThesis" rows="2"></textarea>
@@ -74,17 +74,17 @@
   </section>
 
   <section class="screen" data-screen="compose" hidden>
-    <h1>組む</h1>
+    <h1>BUILD</h1>
     <p class="muted">論証部品（テーゼ・定義・公理・前提・命題・論証・想定反論・応答・問い）と論証マップ。Phase 1（2027年1月）で実装する。</p>
   </section>
 
   <section class="screen" data-screen="check" hidden>
-    <h1>点検する</h1>
+    <h1>INSPECT</h1>
     <p class="muted">整合性チェック（機械的検査のみ）。Phase 2（2027年2〜3月）で実装する。</p>
   </section>
 
   <section class="screen" data-screen="export" hidden>
-    <h1>書き出す</h1>
+    <h1>EXPORT</h1>
     <div id="backupInfo" class="muted"></div>
     <p class="actions">
       <button id="json" class="primary">JSONバックアップ</button>
@@ -95,12 +95,12 @@
   </section>
 
   <section class="screen" data-screen="settings" hidden>
-    <h1>設定</h1>
+    <h1>SETTINGS</h1>
     <dl class="kv">
       <dt>保存</dt><dd id="setStorage"></dd>
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
-      <dt>版</dt><dd>v0.0.3（Phase 0 骨格）</dd>
+      <dt>版</dt><dd>v0.0.4（Phase 0 骨格）</dd>
     </dl>
   </section>
 </main>

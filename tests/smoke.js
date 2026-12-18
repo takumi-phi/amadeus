@@ -23,7 +23,7 @@ const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
   await p.waitForFunction(() => location.hash === '#write');
   await p.waitForTimeout(300);
   ok(await p.evaluate(() => window.__h) === 1, '連打しても遷移は1回');
-  ok(await p.locator('[data-screen=write]').isVisible(), '「書く」画面へ遷移');
+  ok(await p.locator('[data-screen=write]').isVisible(), 'WRITE画面へ遷移');
 
   // キーボード操作
   await p.goto(url); await p.waitForSelector('#branches .branch');
