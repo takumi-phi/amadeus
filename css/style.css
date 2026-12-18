@@ -64,7 +64,8 @@ button.danger{color:var(--accent-hi)}
 .section.flash textarea{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 
 /* ---- 哲学ニュース ---- */
-.newslink{display:flex;align-items:baseline;gap:12px;margin-top:12px;padding:10px 16px;min-height:44px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--fg)}
+.sublinks{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.newslink{display:flex;align-items:baseline;gap:12px;margin-top:0;padding:10px 16px;min-height:44px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--fg)}
 .newslink b{font-weight:500;letter-spacing:.32em;font-size:14px}
 .newslink span{font-size:12px;color:var(--muted)}
 .newslink:hover,.newslink:focus-visible{border-color:var(--accent)}
@@ -79,6 +80,18 @@ button.danger{color:var(--accent-hi)}
 .kw{margin-top:20px;border-top:1px solid var(--line);padding-top:10px}
 .kw summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted)}
 .kw textarea{font-family:ui-monospace,Menlo,monospace}
+
+/* ---- 哲学メモ ---- */
+#memoNew{min-height:88px}
+.memo-add{margin-top:8px}
+.memo-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px}
+.memo-tags .tag{font-size:12px;min-height:32px;padding:0 10px;border-radius:14px}
+.memo-tags .tag[aria-pressed=true]{border-color:var(--accent);color:var(--accent-hi)}
+.memos a{overflow-wrap:anywhere}
+.memos .s{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+[data-screen=memoedit] .row{margin-top:8px}
+[data-screen=memoedit] .row>select{flex:1;min-width:0}
+#memoText{min-height:160px}
 
 /* ---- A-UI-02 Branch Resolve ---- */
 .lead{color:var(--muted);letter-spacing:.2em;margin:18px 0 12px}
@@ -144,6 +157,8 @@ button.danger{color:var(--accent-hi)}
   textarea{min-height:96px}
   .title{font-size:18px}
   .kv{grid-template-columns:5em 1fr}
+  .sublinks{grid-template-columns:1fr;gap:8px}
+  .newslink{flex-wrap:wrap;gap:2px 12px}
 }
 
 /* ---- 組む：論証部品と論証マップ（ツリー） ---- */
