@@ -1,6 +1,7 @@
 name: news
 # 哲学ニュースのRSSを毎朝集め、news.json を news ブランチ（履歴は1コミットだけ）に置く。
 # アプリは raw.githubusercontent.com からそれを読み、研究分野との関連度は端末の中で採点する。
+# リポジトリの Secrets に ANTHROPIC_API_KEY があれば、Claude で日本語の題名・要約を足す。
 on:
   schedule:
     - cron: '0 21 * * *'   # 毎日 6:00 JST
@@ -20,7 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --prefix scripts --no-audit --no-fund
+      - name: 前回の news.json（訳済みの記事を使い回す）
+        run: curl -sfL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/news/news.json" -o "$RUNNER_TEMP/prev.json" || true
       - run: node scripts/fetch-news.mjs "$RUNNER_TEMP/news.json"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PREV_NEWS: ${{ runner.temp }}/prev.json
       - name: news ブランチへ置く（PRでは取得の確認だけ）
         if: github.event_name != 'pull_request'
         env:

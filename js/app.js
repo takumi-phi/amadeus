@@ -3,7 +3,7 @@ import * as backup from './backup.js';
 import {DOC_KINDS, PART_TYPES, PART_STATUSES, RELATIONS, newDocument, uid, now} from './schema.js';
 import {buildTree, partName, EDGE} from './tree.js';
 import {SPLASH, BRANCH, NEWS} from './config.js';
-import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank} from './news.js';
+import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank, usedTags} from './news.js';
 import {search, split} from './search.js';
 
 const $ = id => document.getElementById(id);
@@ -510,7 +510,7 @@ $('file').onchange = async () => {
 };
 
 // ---- 哲学ニュース：研究分野の関心語で関連する記事を選ぶ ------------------
-let news = null, newsAll = false, newsSeq = 0;
+let news = null, newsAll = false, newsTag = '', newsSeq = 0;
 const kwText = async () => (await store.getMeta('newsKeywords')) ?? DEFAULT_KEYWORDS;
 async function loadNews(force) {
   if (news && !force) return news;
@@ -528,18 +528,25 @@ async function renderNews(force = false) {
   catch (e) { if (seq === newsSeq) $('newsInfo').textContent = 'ニュースを読み込めませんでした（オフライン、または初回の取得前）。'; return; }
   if (seq !== newsSeq) return;
   const kws = parseKeywords(await kwText());
-  const ranked = rank(data.items, kws, newsAll), relCount = newsAll ? rank(data.items, kws).length : ranked.length;
+  const tags = usedTags(data.items), sel = $('newsTag');
+  if (!tags.includes(newsTag)) newsTag = '';
+  sel.replaceChildren(new Option('すべての分野', ''), ...tags.map(t => new Option(t, t)));
+  sel.value = newsTag; sel.hidden = !tags.length;
+  const ranked = rank(data.items, kws, newsAll, newsTag), relCount = newsAll ? rank(data.items, kws, false, newsTag).length : ranked.length;
   const ok = data.sources.filter(s => s.ok).length;
   $('newsInfo').textContent = (data.generated ? new Date(data.generated).toLocaleString('ja-JP', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' 取得 · ' : '')
     + (data.sources.length ? data.sources.length + '誌中' + ok + '誌 · ' : '') + '関連 ' + relCount + '件 / 全 ' + data.items.length + '件';
   list.replaceChildren();
   for (const x of ranked.slice(0, NEWS.shown)) {
-    const li = el('li'), a = el('a', x.title);
-    a.href = x.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    const meta = el('small', [x.source, x.date && new Date(x.date).toLocaleDateString('ja-JP')].filter(Boolean).join(' · '));
-    li.append(a, meta);
+    const li = el('li'), a = el('a', x.title_ja || x.title);
+    a.href = x.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.lang = x.title_ja ? 'ja' : 'en';
+    li.append(a);
+    if (x.title_ja) { const o = el('span', x.title, 'orig'); o.lang = 'en'; li.append(o); }
+    li.append(el('small', [x.source, x.date && new Date(x.date).toLocaleDateString('ja-JP')].filter(Boolean).join(' · ')));
+    if (x.tags.length) { const h = el('div'); for (const t of x.tags) { const b = el('button', t, 'tag'); b.dataset.tag = t; b.setAttribute('aria-pressed', String(t === newsTag)); h.append(b); } li.append(h); }
     if (x.hits.length) { const h = el('div'); for (const t of x.hits) h.append(el('span', t, 'hit')); li.append(h); }
-    if (x.summary) li.append(el('p', x.summary.length > 160 ? x.summary.slice(0, 160) + '…' : x.summary, 's'));
+    const sum = x.summary_ja || x.summary;
+    if (sum) li.append(el('p', sum.length > 160 ? sum.slice(0, 160) + '…' : sum, 's'));
     list.append(li);
   }
   if (!ranked.length) list.append(el('li', newsAll ? '記事がありません。' : '関心語に当たる記事はありません。「すべて」で全件を見られます。', 'muted'));
@@ -547,6 +554,8 @@ async function renderNews(force = false) {
 $('newsRel').onclick = () => { newsAll = false; renderNews(); };
 $('newsAll').onclick = () => { newsAll = true; renderNews(); };
 $('newsReload').onclick = () => renderNews(true);
+$('newsTag').onchange = () => { newsTag = $('newsTag').value; renderNews(); };
+$('newsList').addEventListener('click', e => { const b = e.target.closest('.tag'); if (b) { newsTag = newsTag === b.dataset.tag ? '' : b.dataset.tag; renderNews(); } });
 $('newsKwSave').onclick = async () => { await store.setMeta('newsKeywords', $('newsKeywords').value); status('関心語を保存しました'); renderNews(); };
 $('newsKwReset').onclick = async () => { $('newsKeywords').value = DEFAULT_KEYWORDS; await store.setMeta('newsKeywords', null); status('関心語を既定に戻しました'); renderNews(); };
 

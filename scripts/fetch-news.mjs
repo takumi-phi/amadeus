@@ -1,6 +1,7 @@
 // 哲学ニュースを集めて news.json を作る。GitHub Actions（.github/workflows/news.yml）が毎朝実行する。
 //   node scripts/fetch-news.mjs news.json
 // 研究分野との照合はここではしない。関心語は端末の中だけに置き、アプリ側で採点する。
+// ANTHROPIC_API_KEY があれば日本語の題名・要約を足す（PREV_NEWS に前回の news.json を渡すと訳済みの記事は使い回す）。
 import {readFile, writeFile} from 'node:fs/promises';
 import {parseFeed} from './feed.mjs';
 
@@ -34,7 +35,19 @@ for (const f of feeds) {
   } catch (e) { sources.push({id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120)}); }
 }
 items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-const data = {generated: new Date().toISOString(), sources, items: items.slice(0, TOTAL)};
+const kept = items.slice(0, TOTAL);
+if (process.env.ANTHROPIC_API_KEY) {
+  const {default: Anthropic} = await import('@anthropic-ai/sdk');
+  const {translate} = await import('./translate.mjs');
+  let prev = null;
+  try { if (process.env.PREV_NEWS) prev = JSON.parse(await readFile(process.env.PREV_NEWS, 'utf8')); } catch {}
+  const names = new Map(feeds.map(f => [f.id, f.name]));
+  for (const x of kept) x.sourceName = names.get(x.source);
+  const r = await translate(kept, prev, new Anthropic(), m => console.log('     ' + m));
+  console.log('日本語化：新規 ' + r.made + '件・前回から ' + r.reused + '件・失敗 ' + r.failed + '件');
+} else console.log('ANTHROPIC_API_KEY がないため日本語化しない');
+for (const x of kept) { delete x.text; delete x.sourceName; }
+const data = {generated: new Date().toISOString(), sources, items: kept};
 await writeFile(out, JSON.stringify(data));
 for (const s of sources) console.log((s.ok ? 'ok   ' : 'NG   ') + s.name + (s.ok ? '  ' + s.count + '件' : '  ' + s.error));
 console.log('合計 ' + data.items.length + '件 → ' + out);
