@@ -1,10 +1,10 @@
 import * as store from './store.js';
 import * as backup from './backup.js';
-import {DOC_KINDS, PART_TYPES, PART_STATUSES, RELATIONS, newDocument, uid, now} from './schema.js';
+import {DOC_KINDS, PART_TYPES, PART_STATUSES, RELATIONS, newDocument, uid, now, parseTags} from './schema.js';
 import {buildTree, partName, EDGE} from './tree.js';
 import {SPLASH, BRANCH, NEWS} from './config.js';
 import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank, usedTags} from './news.js';
-import {search, split} from './search.js';
+import {search, split, memoTitle} from './search.js';
 
 const $ = id => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,6 +42,10 @@ async function route() {
     if (await flushPart() !== 'ok') { holdMove('part', part.id, showPartConflict); return; }
     part = null;
   }
+  if (memo && !(name === 'memo' && arg === memo.id)) {
+    if (await flushMemo() !== 'ok') { holdMove('memo', memo.id, showMemoConflict); return; }
+    memo = null;
+  }
   pendingMove = '';
   resetBranches();
   switch (name) {
@@ -53,6 +57,10 @@ async function route() {
     case 'export': await renderBackup(); show('export'); break;
     case 'settings': await renderSettings(); show('settings'); break;
     case 'news': show('news'); await renderNews(); break;
+    case 'memo':
+      if (!arg) { await renderMemoList(); show('memo'); }
+      else if (await renderMemo(arg)) show('memoedit'); else location.hash = '#memo';
+      break;
     default: show('menu'); if ($('q').value) await runSearch(); else $('branches').querySelector('.branch')?.focus({preventScroll: true});
   }
   await renderAlert();
@@ -91,9 +99,9 @@ let searchTimer = 0, searchSeq = 0;
 async function runSearch() {
   const q = $('q').value, seq = ++searchSeq;
   const on = q.trim() !== '';
-  $('results').hidden = !on; $('branches').hidden = on; $('lead').hidden = on; $('newsLink').hidden = on;
+  $('results').hidden = !on; $('branches').hidden = on; $('lead').hidden = on; $('subLinks').hidden = on;
   if (!on) return;
-  const data = {documents: await store.getAll('documents'), parts: await store.getAll('parts'), versions: await store.getAll('versions')};
+  const data = {documents: await store.getAll('documents'), parts: await store.getAll('parts'), versions: await store.getAll('versions'), memos: await store.getAll('memos')};
   if (seq !== searchSeq) return;                // 入力が進んでいたら古い結果は捨てる
   const r = search(data, q), box = $('results'); box.replaceChildren();
   if (!r.total) { box.append(el('div', '見つかりません', 'none')); return; }
@@ -258,6 +266,7 @@ $('conflictReload').onclick = async () => {
 // 別のタブで保存・削除されたとき：入力していなければ最新に追従し、入力中なら保存時に競合として扱う
 async function onOtherTab(msg) {
   if (location.hash.startsWith('#part/') && part) { await onOtherTabPart(msg); return; }
+  if (location.hash.startsWith('#memo/') && memo) { await onOtherTabMemo(msg); return; }
   if (!location.hash.startsWith('#doc/') || !current) { await route(); return; }
   if (msg?.store !== 'documents') return;
   if (msg.id && msg.id !== current.id && !(msg.ids || []).includes(current.id)) return;
@@ -270,7 +279,7 @@ async function onOtherTab(msg) {
 addEventListener('pagehide', () => { flushDoc(); });
 // 書けない入力が残ったまま閉じようとしたら止める（A-R04）
 addEventListener('beforeunload', e => {
-  if ((current && dirty() && conflict) || (part && partDirty() && partConflict)) { e.preventDefault(); e.returnValue = ''; }
+  if ((current && dirty() && conflict) || (part && partDirty() && partConflict) || (memo && memoDirty() && memoConflict)) { e.preventDefault(); e.returnValue = ''; }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushDoc(); });
 $('deleteDoc').onclick = async () => {
@@ -541,6 +550,188 @@ $('deletePart').onclick = async () => {
   partSavedEdits = partEdits; part = null; location.hash = '#compose/' + docId;
 };
 
+// ---- 哲学メモ：思考の断片をすぐ書き留め、あとで文書・論証部品へつなぐ ------------
+// 編集画面の保存は本文・論証部品と同じ規則（A-R01・A-R02・A-R04）：編集中のメモ memo は保存後も差し替えず、
+// 開いたときの版 memoBase を照合して書く。競合・保存失敗で書けない入力が残るときは移動を止める。
+let memoFilter = '';
+const memoDate = t => new Date(t).toLocaleString('ja-JP', {year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+const memoRest = m => { const lines = m.text.split('\n'), i = lines.findIndex(l => l.trim()); return lines.slice(i + 1).join(' ').replace(/\s+/g, ' ').trim(); };
+
+async function renderMemoList() {
+  const memos = (await store.getAll('memos')).sort((a, b) => b.created.localeCompare(a.created));
+  const docs = new Map((await store.getAll('documents')).map(d => [d.id, d.title || '（無題）']));
+  const tags = [...new Set(memos.flatMap(m => m.tags))].sort((a, b) => a.localeCompare(b, 'ja'));
+  if (!tags.includes(memoFilter)) memoFilter = '';
+  const tb = $('memoTags'); tb.replaceChildren();
+  for (const t of tags) { const b = el('button', '#' + t, 'tag'); b.dataset.tag = t; b.setAttribute('aria-pressed', String(t === memoFilter)); tb.append(b); }
+  tb.hidden = !tags.length;
+  const shown = memoFilter ? memos.filter(m => m.tags.includes(memoFilter)) : memos;
+  const ul = $('memoList'); ul.replaceChildren();
+  for (const m of shown) {
+    const li = el('li'), a = el('a', memoTitle(m, 60));
+    a.href = '#memo/' + m.id;
+    li.append(a);
+    const rest = memoRest(m);
+    if (rest) li.append(el('p', [...rest].length > 120 ? [...rest].slice(0, 120).join('') + '…' : rest, 's'));
+    const meta = [memoDate(m.created)];
+    if (m.tags.length) meta.push(m.tags.map(t => '#' + t).join(' '));
+    if (docs.has(m.docId)) meta.push('→ ' + docs.get(m.docId));
+    if (m.partId) meta.push('部品化済み');
+    li.append(el('small', meta.join(' · ')));
+    ul.append(li);
+  }
+  $('memoEmpty').hidden = memos.length > 0;
+}
+$('memoTags').addEventListener('click', e => { const b = e.target.closest('.tag'); if (b) { memoFilter = memoFilter === b.dataset.tag ? '' : b.dataset.tag; renderMemoList(); } });
+async function addMemo() {
+  const text = $('memoNew').value;
+  if (!text.trim()) { status('メモが空です', true); $('memoNew').focus(); return; }
+  const t = now(), m = {id: uid(), created: t, updated: t, text: text.trim(), tags: parseTags($('memoNewTags').value), docId: '', partId: ''};
+  try { if (!(await store.put('memos', m, {touch: false}))) throw Error('書けない'); }
+  catch { status('メモを保存できませんでした。入力は残っています。', true); return; } // 書けなければ入力を消さない
+  await backup.markChanged();
+  $('memoNew').value = ''; grow($('memoNew'));
+  status('メモを保存しました');
+  await renderMemoList();
+  $('memoNew').focus({preventScroll: true});
+}
+$('memoAdd').onclick = addMemo;
+$('memoNew').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addMemo(); } });
+$('memoNew').oninput = () => grow($('memoNew'));
+
+let memo = null, memoBase = '', memoEdits = 0, memoSavedEdits = 0, memoSaving = null, memoTimer = 0, memoConflict = null;
+const memoDirty = () => memoEdits !== memoSavedEdits;
+for (const t of PART_TYPES) $('memoPartType').append(new Option(t, t, false, t === '問い'));
+
+async function renderMemo(id) {
+  const m = await store.get('memos', id);
+  if (!m) return false;
+  memo = m; memoBase = m.updated; memoEdits = memoSavedEdits = 0;
+  hideMemoConflict();
+  $('memoText').value = memo.text;
+  $('memoTagInput').value = memo.tags.join(' ');
+  const docs = (await store.getAll('documents')).sort((a, b) => b.updated.localeCompare(a.updated));
+  const sel = $('memoDoc'); sel.replaceChildren(new Option('（結びつけない）', ''));
+  for (const d of docs) sel.append(new Option(d.title || '（無題）', d.id));
+  sel.value = docs.some(d => d.id === memo.docId) ? memo.docId : '';
+  await renderMemoPart();
+  requestAnimationFrame(() => grow($('memoText')));
+  return true;
+}
+// 「論証部品にする」の欄：文書が選ばれていなければ押せない。部品にした先が残っていればリンクを出す
+async function renderMemoPart() {
+  if (!memo) return;
+  const p = memo.partId ? await store.get('parts', memo.partId) : null;
+  $('memoPartLink').hidden = !p;
+  if (p) { $('memoPartA').textContent = '〔' + p.type + '〕' + partName(p, 30); $('memoPartA').href = '#part/' + p.id; }
+  const noDoc = !$('memoDoc').value;
+  $('memoToPart').disabled = noDoc;
+  $('memoPartHint').textContent = noDoc ? '先に「関係する文書」を選ぶと、その文書の論証部品にできる。' : '関係する文書の論証部品（状態「種」）として BUILD に加える。メモはそのまま残る。';
+  $('memoMeta').textContent = '作成 ' + memoDate(memo.created) + ' · 更新 ' + memoDate(memo.updated);
+}
+$('memoText').oninput = () => { memo.text = $('memoText').value; grow($('memoText')); changeMemo(); };
+$('memoTagInput').oninput = () => { memo.tags = parseTags($('memoTagInput').value); changeMemo(); };
+$('memoDoc').onchange = () => { memo.docId = $('memoDoc').value; changeMemo(true); renderMemoPart(); };
+$('memoToPart').onclick = async () => {
+  if (!memo || !memo.docId) return;
+  const lines = memo.text.trim().split('\n'), multi = lines.length > 1;
+  const t = now(), p = {id: uid(), created: t, updated: t, docId: memo.docId, type: $('memoPartType').value, status: '種',
+    label: multi ? [...lines[0].trim()].slice(0, 40).join('') : '', text: multi ? lines.slice(1).join('\n').trim() : memo.text.trim(), sectionId: '', relations: []};
+  try { if (!(await store.put('parts', p, {touch: false}))) throw Error('書けない'); }
+  catch { status('部品を作れませんでした', true); return; }
+  memo.partId = p.id; changeMemo(true);
+  await backup.markChanged();
+  status('論証部品にしました');
+  await renderMemoPart();
+};
+function changeMemo(immediate = false) {
+  memoEdits++;
+  clearTimeout(memoTimer);
+  if (memoConflict && memoConflict !== 'error') return; // 競合中は自動保存しない。保存失敗なら入力のたびに再試行する
+  status('未保存…');
+  if (immediate) saveMemo(); else memoTimer = setTimeout(saveMemo, 600);
+}
+async function saveMemo() {
+  clearTimeout(memoTimer); memoTimer = 0;
+  if (!memo || (memoConflict && memoConflict !== 'error') || !memoDirty()) return;
+  if (memoSaving) { await memoSaving; return saveMemo(); } // 保存中なら終わってから最新の入力を保存する
+  const m = memo, snapEdits = memoEdits, snap = structuredClone(m);
+  memoSaving = (async () => {
+    try {
+      if (self.__slow) await wait(self.__slow);   // 試験用：保存中の入力を再現する
+      const r = await store.putIfUnchanged('memos', snap, memoBase);
+      if (m !== memo) return;                     // 保存中に別の画面へ移った
+      if (r.ok) {
+        memoBase = m.updated = r.updated; memoSavedEdits = snapEdits;
+        if (memoConflict === 'error') hideMemoConflict();
+        await backup.markChanged();
+        if (memoDirty()) { status('未保存…'); clearTimeout(memoTimer); memoTimer = setTimeout(saveMemo, 600); }
+        else status('保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}));
+      } else showMemoConflict(r.reason);
+    } catch (e) { if (m === memo) showMemoConflict('error'); }
+  })();
+  try { await memoSaving; } finally { memoSaving = null; }
+}
+async function flushMemo() {
+  if (memoSaving) await memoSaving;
+  if (memo && memoDirty() && (!memoConflict || memoConflict === 'error')) await saveMemo();
+  return !memo || !memoDirty() ? 'ok' : (memoConflict || 'error');
+}
+function showMemoConflict(reason, held = false) {
+  if (reason) memoConflict = reason;
+  $('memoConflictMsg').textContent = 'このメモ' + MSG[memoConflict] + (held ? HELD : '');
+  $('memoConflictRetry').hidden = memoConflict !== 'error';
+  $('memoConflictLeave').hidden = !held;
+  $('memoConflict').hidden = false;
+  status(memoConflict === 'error' ? '保存に失敗しました' : '競合のため保存していません', true);
+}
+function hideMemoConflict() { memoConflict = null; $('memoConflict').hidden = true; $('memoConflictLeave').hidden = true; }
+$('memoConflictRetry').onclick = async () => {
+  await saveMemo();
+  if (!memoDirty()) { hideMemoConflict(); resumeMove(); }
+};
+$('memoConflictLeave').onclick = () => {
+  if (!confirm('この画面の保存していない入力を破棄して移動しますか？\n（残したいときは「別のメモとして保存」）')) return;
+  clearTimeout(memoTimer); memoSavedEdits = memoEdits; hideMemoConflict(); memo = null; resumeMove();
+};
+$('memoConflictCopy').onclick = async () => {    // 退避：この画面の内容を別のメモとして保存する
+  const t = now(), copy = {...structuredClone(memo), id: uid(), created: t, updated: t, partId: '',
+    text: memo.text + '\n（競合コピー ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) + '）'};
+  try { if (!(await store.put('memos', copy, {touch: false}))) throw Error('書けない'); }
+  catch { status('退避に失敗しました。入力は画面に残っています。', true); return; }
+  await backup.markChanged();
+  pendingMove = '';
+  memoSavedEdits = memoEdits; hideMemoConflict(); memo = null;
+  location.hash = '#memo/' + copy.id;
+};
+$('memoConflictReload').onclick = async () => {
+  if (memoDirty() && !confirm('この画面の保存していない入力は消えます。最新を開き直しますか？\n（残したいときは「別のメモとして保存」）')) return;
+  const id = memo.id; memo = null; pendingMove = '';
+  if (await renderMemo(id)) status('最新を開き直しました'); else location.hash = '#memo';
+};
+// 別のタブでメモが保存・削除されたとき：入力していなければ最新に追従し、入力中なら競合として扱う
+async function onOtherTabMemo(msg) {
+  if (msg?.store === 'documents' || msg?.store === 'parts') { if (!memoDirty() && !memoSaving) await renderMemoPart(); return; }
+  if (msg?.store !== 'memos') return;
+  const mine = (!msg.id && !msg.ids) || msg.id === memo.id || (msg.ids || []).includes(memo.id);
+  if (!mine) return;
+  const latest = await store.get('memos', memo.id);
+  if (latest && latest.updated === memoBase) return;
+  if (memoDirty() || memoSaving) { if (!latest) showMemoConflict('deleted'); else if (!memoSaving) showMemoConflict('changed'); return; }
+  if (!latest) { showMemoConflict('deleted'); return; }
+  await renderMemo(memo.id); status('別のタブの変更を反映しました');
+}
+addEventListener('pagehide', () => { flushMemo(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushMemo(); });
+$('deleteMemo').onclick = async () => {
+  if (!memo || !confirm('「' + memoTitle(memo) + '」を削除しますか？' + (memo.partId ? '\n（作った論証部品は残る）' : ''))) return;
+  clearTimeout(memoTimer); memoTimer = 0;
+  if (memoSaving) await memoSaving;
+  await store.remove('memos', memo.id);
+  await backup.markChanged();
+  memoSavedEdits = memoEdits; memo = null; location.hash = '#memo';
+};
+
 // ---- 書き出す：JSONバックアップ・復元 -----------------------------------
 async function renderBackup() {
   const s = await backup.backupState();
@@ -556,7 +747,7 @@ $('file').onchange = async () => {
   let plan;
   try { plan = await backup.planImport(await f.text()); }
   catch (e) { alert('JSONを読み込めませんでした。Amadeusのバックアップ形式を確認してください。\n' + e.message); return; }
-  const names = {documents: '文書', parts: '論証部品', versions: '版'};
+  const names = {documents: '文書', parts: '論証部品', versions: '版', memos: '哲学メモ'};
   let msg = plan.total + '件を読み込みます。';
   for (const [s, p] of Object.entries(plan.stores)) {
     if (!p.records.length && !p.removed) continue;

@@ -19,6 +19,9 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
   ok(search(data, 'ＤＩＦＦÉＲＡＮＣＥ').total === 1, '全角・大文字小文字を区別しない');
   ok(search(data, '学会提出').results[0].kind === 'VERSION', '版の名前も探せる');
   ok(search(data, '   ').total === 0 && search(data, '存在しない語').total === 0, '空・不一致は0件');
+  const withMemo = {...data, memos: [{id: 'm1', text: '\n反復は差異を生むか\n二行目', tags: ['ドゥルーズ'], updated: T}]};
+  r = search(withMemo, 'ドゥルーズ');
+  ok(r.total === 1 && r.results[0].kind === 'MEMO' && r.results[0].href === '#memo/m1' && r.results[0].label.startsWith('反復は差異を生むか'), '哲学メモは本文とタグで探せ、見出しは最初の空でない行');
   ok(split('差延と差異', ['差異']).map(x => x.hit).join() === 'false,true', '一致部分を切り出す');
   ok(snippet('あ'.repeat(100) + '目印' + 'い'.repeat(100), ['目印']).includes('目印'), '長い本文は一致の前後を抜粋');
 

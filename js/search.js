@@ -1,4 +1,4 @@
-// 全体検索：文書（題目・テーゼ・節の本文）、論証部品、版の名前をまとめて探す。DOMに依存しない純粋関数。
+// 全体検索：文書（題目・テーゼ・節の本文）、論証部品、哲学メモ、版の名前をまとめて探す。DOMに依存しない純粋関数。
 // - 全角半角・大文字小文字を区別しない（NFKC＋小文字化）
 // - 空白で区切った語はすべてを含むものだけ（AND）
 // - 題目・ラベル一致を本文一致より上に並べる
@@ -34,10 +34,17 @@ export function split(text, ts) {
   return out;
 }
 
+// メモの見出し：本文の最初の空でない行
+export const memoTitle = (m, max = 40) => {
+  const line = (m.text.split('\n').find(l => l.trim()) || '').trim();
+  if (!line) return '（空のメモ）';
+  const c = [...line]; return c.length > max ? c.slice(0, max).join('') + '…' : line;
+};
+
 const has = (text, ts) => { const f = fold(text); return ts.every(t => f.includes(t)); };
 
 // 検索対象を一列に並べる：{kind, label, text, href, score}
-function entries({documents = [], parts = [], versions = []}) {
+function entries({documents = [], parts = [], versions = [], memos = []}) {
   const docTitle = new Map(documents.map(d => [d.id, d.title || '（無題）']));
   const out = [];
   for (const d of documents) {
@@ -49,6 +56,10 @@ function entries({documents = [], parts = [], versions = []}) {
   for (const p of parts) {
     out.push({kind: 'PART', label: p.type + (p.label ? '：' + p.label : '') + ' · ' + p.status + (p.docId && docTitle.has(p.docId) ? ' · ' + docTitle.get(p.docId) : ''),
       text: [p.label, p.text].filter(Boolean).join('　'), href: '#part/' + p.id, rank: 2, updated: p.updated});
+  }
+  for (const m of memos) {
+    out.push({kind: 'MEMO', label: memoTitle(m) + (m.tags.length ? ' · ' + m.tags.map(t => '#' + t).join(' ') : ''),
+      text: [m.text, ...m.tags].join('　'), href: '#memo/' + m.id, rank: 2, updated: m.updated});
   }
   for (const v of versions) out.push({kind: 'VERSION', label: (docTitle.get(v.docId) || '') + ' › 版', text: v.name, href: '#doc/' + v.docId, rank: 4, updated: v.updated});
   return out;

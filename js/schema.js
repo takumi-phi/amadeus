@@ -3,10 +3,10 @@
 import {isDate} from './merge.js';
 
 export const APP = 'amadeus';
-export const SCHEMA = 1;            // JSONバックアップの形式版。形を変えたら上げ、migrate() に変換を足す
+export const SCHEMA = 2;            // JSONバックアップの形式版。形を変えたら上げ、migrate() に変換を足す（2：哲学メモ memos を追加）
 export const DB_NAME = 'amadeus';
-export const DB_VERSION = 1;        // IndexedDBの版。ストアを増やしたら上げる
-export const STORES = ['documents', 'parts', 'versions']; // バックアップ・統合の対象
+export const DB_VERSION = 2;        // IndexedDBの版。ストアを増やしたら上げる（2：memos）
+export const STORES = ['documents', 'parts', 'versions', 'memos']; // バックアップ・統合の対象
 export const BACKUP_WARN_DAYS = 7;  // 最終書き出しからこの日数を超えたら警告（Biblioscopeと同じ）
 
 // F1：文書種別と節の骨格（問題提起→基本の立場→論点→展望→想定反論と応答→結論）
@@ -70,7 +70,18 @@ function normalizeVersion(x) {
   return v;
 }
 
-export const NORMALIZE = {documents: normalizeDocument, parts: normalizePart, versions: normalizeVersion};
+// 哲学メモ：思考の断片。本文 text の1行目を見出しとして扱う。docId（関係する文書）と partId（論証部品にした先）は任意
+export const parseTags = s => [...new Set(String(s).split(/[\s,、，#＃]+/).map(t => t.trim()).filter(Boolean))].slice(0, 20);
+function normalizeMemo(x) {
+  const m = base(x);
+  m.text = str(x.text);
+  m.tags = Array.isArray(x.tags) ? parseTags(x.tags.filter(t => typeof t === 'string').join(' ')) : [];
+  m.docId = str(x.docId);
+  m.partId = str(x.partId);
+  return m;
+}
+
+export const NORMALIZE = {documents: normalizeDocument, parts: normalizePart, versions: normalizeVersion, memos: normalizeMemo};
 
 // 新規文書：F1の骨格を入れて作る
 export function newDocument(kind = 'paper', title = '') {
@@ -81,8 +92,10 @@ export function newDocument(kind = 'paper', title = '') {
   };
 }
 
-// 古い schema のバックアップを現在の形へ変換する。今は schema 1 しかない
+// 古い schema のバックアップを現在の形へ変換する
+// schema 1 → 2：哲学メモ（memos）がないだけなので空で足す
 export function migrate(data) {
+  if (data.schema === 1) data = {...data, schema: 2, data: {...data.data, memos: []}, deleted: {...(data.deleted || {}), memos: []}};
   if (data.schema === SCHEMA) return data;
   throw Error('対応していない形式版です（schema ' + data.schema + '）');
 }

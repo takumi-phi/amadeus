@@ -8,13 +8,14 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）だけで、Content-Security-Policy でそれ以外を禁止する。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.9（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化）
+## 現在の状態：v0.0.10（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
 
 | 範囲 | 状態 |
 | --- | --- |
 | メインメニュー4択（WRITE 書く／BUILD 組む／INSPECT 点検する／EXPORT 書き出す）＋右上のSETTINGS。表記は英語、各項目の下に日本語の説明 | 済 |
 | 全体検索：メニュー上部の検索バー。題目・テーゼ・節の本文・論証部品・版の名前をまとめて探す。全角半角と大文字小文字を区別せず、空白区切りはAND。本文の一致はその節へ移って光らせる。Enterで先頭へ、↓↑で結果を移動、Escで消す | 済 |
 | NEWS 哲学ニュース：メニュー下の入口から。研究分野の関心語（差異・時間・様相論理など、編集可）に当たる記事だけを点の高い順に並べる。「すべて」で全件を新しい順に。記事は別タブで開く | 済（2026-12-18 拓未の要望。企画書4章の範囲外の追加で、外部からの読み込みは拓未が許可） |
+| MEMO 哲学メモ：メニュー下の入口から。思考の断片をすぐ書き留める（SAVE・Ctrl/⌘+Enter）。1行目が見出し、タグ（空白・読点区切り）で絞り込み。開くと編集・自動保存（本文と同じ保存規則：版の照合・競合の退避・書けない入力が残る間は移動を止める）。「関係する文書」に結びつけ、その文書の論証部品（状態「種」、1行目が見出し・残りが内容）にできる。全体検索・JSONバックアップの対象 | 済（2026-12-18 拓未の要望。企画書4章の範囲外の追加） |
 | A-UI-02 Branch Resolve（選んだ項目だけ残り、ほかがフェードアウトしてから遷移。連打防止・矢印キー・モーション軽減） | 済 |
 | F1 文書種別と節の骨格（問題提起→基本の立場→論点→展望→想定反論と応答→結論）、テーゼ一文欄 | 骨格のみ（字数目安の設定はPhase 1） |
 | F6 本文：節ごとの入力・自動保存・文字数 | 最小形（版の保存と比較・注の採番・部品参照はPhase 1） |
@@ -35,7 +36,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | `js/store.js` | IndexedDB への保存（Biblioscope の保存規則を引き継ぐ） |
 | `js/backup.js` | JSONバックアップ・復元・バックアップ警告 |
 | `js/merge.js` | 統合規則（純粋関数） |
-| `js/search.js` | 全体検索（純粋関数） |
+| `js/search.js` | 全体検索（純粋関数）、メモの見出し |
 | `js/tree.js` | 論証マップのツリー化（純粋関数） |
 | `js/schema.js` | データの形・文書種別・論証部品の種類と状態・schema版番号 |
 | `js/news.js` | 哲学ニュースの採点（関心語・純粋関数） |
@@ -65,17 +66,21 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | --- | --- |
 | `documents` | 文書（種別・題目・テーゼ・節） |
 | `parts` | 論証部品（種類・状態・関係・節への割り当て） |
+| `memos` | 哲学メモ（本文・タグ・関係する文書・部品にした先）。DB版2で追加 |
 | `versions` | 名前付きの版（Phase 1） |
 | `deleted` | 墓標 `{key: 'ストア名:ID', store, id, deleted}` |
 | `meta` | 最終バックアップ日時、NEWSの関心語（`newsKeywords`、JSONバックアップには含めない）など |
 
-## JSON形式（schema 1）
+## JSON形式（schema 2）
 
 ```json
-{"app": "amadeus", "schema": 1, "exported": "…",
- "data": {"documents": [], "parts": [], "versions": []},
- "deleted": {"documents": [{"id": "…", "deleted": "…"}], "parts": [], "versions": []}}
+{"app": "amadeus", "schema": 2, "exported": "…",
+ "data": {"documents": [], "parts": [], "versions": [], "memos": []},
+ "deleted": {"documents": [{"id": "…", "deleted": "…"}], "parts": [], "versions": [], "memos": []}}
 ```
+
+- メモ：`{"id", "created", "updated", "text", "tags": ["差異"], "docId": "関係する文書のID・任意", "partId": "部品にした先のID・任意"}`
+- schema 1（v0.0.9まで）のJSONも読める（`memos` を空として扱う）。
 
 形を変えるときは `SCHEMA` を上げ、`migrate()` に古い形からの変換を足す。
 
@@ -94,7 +99,7 @@ PRを出すと GitHub Actions が全試験を実行する。手元では：
 
 ```
 npm install && npx playwright install chromium   # 初回のみ
-npm test        # merge・tree（ブラウザ不要）・news・search・smoke・editing・build・restore・phone
+npm test        # merge・tree（ブラウザ不要）・news・search・smoke・editing・build・memo・restore・phone
 ```
 
 Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/google-chrome npm test` のように手元のChromeを指定できる。
@@ -106,7 +111,8 @@ Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/
 - `smoke.js`：起動演出（出る・消える・再読込で出ない・タップで飛ばせる・モーション軽減）、4択、Branch Resolve（遷移前に他がフェードアウト・連打で二重遷移しない・矢印キー）、文書作成と自動保存・再読込、2タブ、未バックアップ警告、モーション軽減、iPhone幅（320/390/430px）のはみ出しと入力欄16px、CSP違反・外部通信なし。
 - `phone.js`：iPhone SE（375×553）で4択が一画面に収まる、タップで選べる、ボタン44px、本文欄が伸びる、上部バーが残る、320〜430pxで横はみ出しなし、manifestとアイコン。実機ではなくChromiumでの模擬。
 - `editing.js`：A-R01（同じ節・別の節への追記、保存中の追記、画面移動直前の追記が、画面・再読込後・JSON復元後で一致）とA-R02（同じ文書の別の欄・同じ欄・古い版のタブ・片方で削除の各場合に先の保存が残り、後の入力は競合表示のうえ退避できる）。
-- `restore.js`：空の環境へのJSON復元（全項目一致）、削除の非復活、別アプリのJSONの拒否。
+- `memo.js`：メモの追加（空は不可・Ctrl+Enter）、タグの分割と絞り込み、自動保存・保存中の追記、文書への結びつけと論証部品化（BUILDのマップに出る）、全体検索、2タブの競合・退避・追従、競合や保存失敗のまま移動を止める、削除で部品は残る、iPhone幅。
+- `restore.js`：空の環境へのJSON復元（文書・メモの全項目一致）、削除の非復活、schema 1 のJSONの取り込み、新しすぎる形式版と別アプリのJSONの拒否。
 
 ## iPhone・iPadで使う
 
