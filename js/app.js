@@ -1,6 +1,6 @@
 import * as store from './store.js';
 import * as backup from './backup.js';
-import {DOC_KINDS, newDocument} from './schema.js';
+import {DOC_KINDS, newDocument, now} from './schema.js';
 import {SPLASH, BRANCH, NEWS} from './config.js';
 import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank} from './news.js';
 import {search, split} from './search.js';
@@ -25,6 +25,7 @@ function show(name) {
 
 async function route() {
   const [name, arg, sub] = location.hash.slice(1).split('/');
+  if (current && !(name === 'doc' && arg === current.id)) { await flushDoc(); current = null; } // 移る前に書き切る
   resetBranches();
   switch (name) {
     case 'write': await renderDocList(); show('write'); break;
@@ -131,10 +132,17 @@ $('newDoc').onclick = async () => {
 };
 
 // ---- 書く：本文（F6の最小形：節ごとの入力・自動保存・文字数） ----------
-let current = null, saveTimer = 0;
+// 紅莉栖班レビュー A-R01・A-R02 を受けた保存の規則：
+// - 編集中の文書オブジェクト current は保存後も差し替えない（入力欄と保存対象を同じものに保つ）
+// - 入力ごとに edits を進め、保存は「その時点の写し」を書く。保存中に入力があれば続けてもう一度保存する
+// - 保存は開いたときの版 base と保存先の版を照合する。別のタブが先に保存・削除していたら書かずに競合を知らせる
+let current = null, base = '', edits = 0, savedEdits = 0, saving = null, saveTimer = 0, conflict = null;
+const dirty = () => edits !== savedEdits;
 async function renderDoc(id) {
-  current = await store.get('documents', id);
-  if (!current) return false;
+  const d = await store.get('documents', id);
+  if (!d) return false;
+  current = d; base = d.updated; edits = savedEdits = 0; conflict = null;
+  $('conflict').hidden = true;
   $('docTitle').value = current.title;
   $('docThesis').value = current.thesis;
   const box = $('sections'); box.replaceChildren();
@@ -153,25 +161,76 @@ async function renderDoc(id) {
 }
 $('docTitle').oninput = () => { current.title = $('docTitle').value; scheduleSave(); };
 $('docThesis').oninput = () => { current.thesis = $('docThesis').value; grow($('docThesis')); scheduleSave(); };
-function scheduleSave() { clearTimeout(saveTimer); status('未保存…'); saveTimer = setTimeout(saveDoc, 600); }
-async function saveDoc() {
+function scheduleSave() {
+  edits++;
   clearTimeout(saveTimer);
-  if (!current) return;
-  try {
-    const okWrite = await store.put('documents', current);
-    current = await store.get('documents', current.id) || current;
-    await backup.markChanged();
-    status(okWrite ? '保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) : '別のタブの新しい変更があるため保存しませんでした。開き直してください。', !okWrite);
-  } catch (e) { status('保存に失敗しました。JSONバックアップを出力してください。', true); }
+  if (conflict) return;                        // 競合中は自動保存しない（入力は画面に残る）
+  status('未保存…');
+  saveTimer = setTimeout(saveDoc, 600);
 }
-addEventListener('pagehide', () => { if (saveTimer) saveDoc(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveDoc(); });
+async function saveDoc() {
+  clearTimeout(saveTimer); saveTimer = 0;
+  if (!current || conflict || !dirty()) return;
+  if (saving) { await saving; return saveDoc(); } // 保存中なら終わってから最新の入力を保存する
+  const doc = current, snapEdits = edits, snap = structuredClone(doc);
+  saving = (async () => {
+    try {
+      if (self.__slow) await wait(self.__slow);   // 試験用：保存中の入力を再現する
+      const r = await store.putIfUnchanged('documents', snap, base);
+      if (doc !== current) return;               // 保存中に別の文書へ移った
+      if (r.ok) {
+        base = doc.updated = r.updated; savedEdits = snapEdits;
+        await backup.markChanged();
+        if (dirty()) { status('未保存…'); clearTimeout(saveTimer); saveTimer = setTimeout(saveDoc, 600); }
+        else status('保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}));
+      } else showConflict(r.reason);
+    } catch (e) { status('保存に失敗しました。入力は画面に残っています。JSONバックアップを出力してください。', true); }
+  })();
+  try { await saving; } finally { saving = null; }
+}
+// 画面を離れる前に、保存待ち・保存中のものを書き切る
+async function flushDoc() { if (saving) await saving; if (current && dirty() && !conflict) await saveDoc(); }
+function showConflict(reason) {
+  conflict = reason;
+  $('conflictMsg').textContent = reason === 'deleted'
+    ? 'この文書は別のタブで削除されました。この画面の入力は保存していません。'
+    : 'この文書は別のタブで先に保存されました。上書きを防ぐため、この画面の入力は保存していません。';
+  $('conflict').hidden = false;
+  status('競合のため保存していません', true);
+}
+$('conflictCopy').onclick = async () => {        // 退避：この画面の内容を別の文書として保存する
+  const t = now(), copy = {...structuredClone(current), id: crypto.randomUUID(), created: t, updated: t,
+    title: (current.title || '無題') + '（競合コピー ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) + '）'};
+  await store.put('documents', copy, {touch: false});
+  await backup.markChanged();
+  savedEdits = edits; conflict = null; current = null;
+  location.hash = '#doc/' + copy.id;
+};
+$('conflictReload').onclick = async () => {
+  if (dirty() && !confirm('この画面の保存していない入力は消えます。最新を開き直しますか？\n（残したいときは「別の文書として保存」）')) return;
+  const id = current.id; current = null;
+  if (await renderDoc(id)) status('最新を開き直しました'); else location.hash = '#write';
+};
+// 別のタブで保存・削除されたとき：入力していなければ最新に追従し、入力中なら保存時に競合として扱う
+async function onOtherTab(msg) {
+  if (!location.hash.startsWith('#doc/') || !current) { await route(); return; }
+  if (msg?.store !== 'documents') return;
+  if (msg.id && msg.id !== current.id && !(msg.ids || []).includes(current.id)) return;
+  const latest = await store.get('documents', current.id);
+  if (latest && latest.updated === base) return;
+  if (dirty() || saving) { if (!latest) showConflict('deleted'); else if (!saving) showConflict('changed'); return; }
+  if (!latest) { showConflict('deleted'); return; }
+  await renderDoc(current.id); status('別のタブの変更を反映しました');
+}
+addEventListener('pagehide', () => { flushDoc(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushDoc(); });
 $('deleteDoc').onclick = async () => {
   if (!current || !confirm('「' + (current.title || '無題') + '」を削除しますか？')) return;
   clearTimeout(saveTimer); saveTimer = 0;
+  if (saving) await saving;
   await store.remove('documents', current.id);
   await backup.markChanged();
-  current = null; location.hash = '#write';
+  savedEdits = edits; current = null; location.hash = '#write';
 };
 
 // ---- 書き出す：JSONバックアップ・復元 -----------------------------------
@@ -283,7 +342,7 @@ document.documentElement.style.setProperty('--fade', BRANCH.fadeMs + 'ms');
 document.documentElement.style.setProperty('--enter', BRANCH.enterMs + 'ms');
 document.documentElement.style.setProperty('--scale', BRANCH.scale);
 addEventListener('hashchange', route);
-store.onChange(async () => { if (!location.hash.startsWith('#doc/')) await route(); else status('別のタブで変更がありました', true); });
+store.onChange(onOtherTab);
 
 await store.open();
 status(store.storageOK ? '端末内保存が利用できます' : '端末内保存を確認できません。一時保存のみです', !store.storageOK);

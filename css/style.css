@@ -40,6 +40,9 @@ button.danger{color:var(--accent-hi)}
 .list a{text-decoration:none;color:var(--fg);font-weight:600;display:block;padding:4px 0}
 .list small{display:block;color:var(--muted)}
 .title{font-size:20px;font-weight:700}
+.conflict{border:1px solid var(--accent);background:var(--soft);border-radius:10px;padding:12px 14px;margin:0 0 14px;font-size:14px}
+.conflict p{margin:0}
+.conflict .actions{margin-top:10px}
 .section{border-top:1px solid var(--line);margin-top:18px;padding-top:6px}
 .section .count{float:right;font-weight:400;font-size:12px;color:var(--muted)}
 .kv{display:grid;grid-template-columns:6em 1fr;gap:6px 12px}
