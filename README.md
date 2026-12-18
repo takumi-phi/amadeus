@@ -8,7 +8,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）だけで、Content-Security-Policy でそれ以外を禁止する。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.8（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース）
+## 現在の状態：v0.0.9（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -41,6 +41,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | `js/news.js` | 哲学ニュースの採点（関心語・純粋関数） |
 | `js/config.js` | 演出の調整値（A-UI-01／A-UI-02）、news.json のURL |
 | `scripts/fetch-news.mjs`・`scripts/feed.mjs`・`scripts/news-feeds.json` | RSSを集めて news.json を作る（Node、依存なし）。取得元の一覧は news-feeds.json |
+| `scripts/translate.mjs`・`scripts/package.json` | Claude で日本語の題名・要約・分野タグを作る（Actionsの中だけで使う。依存 `@anthropic-ai/sdk` はアプリ本体には入らない） |
 | `.github/workflows/news.yml` | 毎日 6:00 JST に news.json を作り、`news` ブランチ（1コミットだけ）に置く |
 | `manifest.webmanifest`・`icons/` | ホーム画面に追加したときの名前・アイコン・単体表示 |
 
@@ -81,9 +82,11 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 ## 哲学ニュースのしくみ
 
 1. GitHub Actions（`news.yml`）が毎日 6:00 JST に `scripts/news-feeds.json` の各誌のRSS/Atomを読み、直近45日の記事（題名・リンク・日付・説明の冒頭）を `news.json` にまとめて `news` ブランチへ置く。手動では Actions の「news」→ Run workflow。
+   リポジトリの Secrets に `ANTHROPIC_API_KEY` があれば、Claude（claude-opus-5-5、effort low）が各記事に日本語の題名・2〜3文の要約・分野タグ（分析哲学・形而上学・論理学・現象学など24種）を付ける。材料はRSSの説明・本文の冒頭だけで、書かれていないことは足さない。前回訳した記事は訳し直さない。キーがなければ英語のまま。
 2. アプリは NEWS を開いたときだけ `https://raw.githubusercontent.com/takumi-phi/amadeus/news/news.json` を読む。
 3. 関心語との照合は端末の中で行う。英語は語の境目で照合（複数形は可、末尾 `*` で前方一致）、日本語は含むかどうか、アクセント記号は区別しない。題名の一致は2倍。
-4. 取得元を足すときは `news-feeds.json` に1行足す。PRでは取得の確認だけが走る。
+4. 日本語の題名があればそれを見出しに、原題を小さく添える。タグを押すか分野の選択でその分野だけに絞る。関心語は原文と日本語訳の両方に照らす。
+5. 取得元を足すときは `news-feeds.json` に1行足す。PRでは取得の確認だけが走る。
 
 ## 試験
 

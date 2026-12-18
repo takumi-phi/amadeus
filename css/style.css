@@ -72,6 +72,10 @@ button.danger{color:var(--accent-hi)}
 .news a{overflow-wrap:anywhere}
 .news .s{margin:2px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .news .hit{display:inline-block;font-size:11px;color:var(--accent-hi);border:1px solid var(--soft);border-radius:4px;padding:0 5px;margin:2px 4px 0 0}
+.news .orig{display:block;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.news .tag{font-size:12px;min-height:32px;padding:0 8px;margin:4px 4px 0 0;border-radius:14px;color:var(--fg)}
+.news .tag[aria-pressed=true]{border-color:var(--accent);color:var(--accent-hi)}
+#newsTag{margin-top:8px;width:auto;max-width:100%}
 .kw{margin-top:20px;border-top:1px solid var(--line);padding-top:10px}
 .kw summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted)}
 .kw textarea{font-family:ui-monospace,Menlo,monospace}

@@ -39,9 +39,11 @@ export function parseFeed(xml, max = 60) {
     const link = safeLink(plain(tag(b, ['link'])) || atomLink(b) || plain(tag(b, ['guid', 'id'])));
     if (!title || !link) continue;
     const date = iso(plain(tag(b, ['pubDate', 'dc:date', 'published', 'updated'])));
-    let summary = plain(tag(b, ['description', 'summary', 'content:encoded', 'content']));
+    const full = plain(tag(b, ['content:encoded', 'content'])), desc = plain(tag(b, ['description', 'summary']));
+    let summary = desc || full;
     if (summary.length > 400) summary = summary.slice(0, 400).replace(/\s\S*$/, '') + '…';
-    out.push({title: title.slice(0, 300), link, date, summary});
+    // text は要約・翻訳の材料（news.json には書かない）。本文があれば本文、なければ説明
+    out.push({title: title.slice(0, 300), link, date, summary, text: (full.length > desc.length ? full : desc).slice(0, 2000)});
   }
   return out;
 }

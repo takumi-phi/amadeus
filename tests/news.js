@@ -6,7 +6,8 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
 
 (async () => {
   const {parseFeed} = await imp('scripts/feed.mjs');
-  const {parseKeywords, score, rank, normalize, DEFAULT_KEYWORDS} = await imp('js/news.js');
+  const {parseKeywords, score, rank, normalize, DEFAULT_KEYWORDS, TAGS, usedTags} = await imp('js/news.js');
+  const tr = await imp('scripts/translate.mjs');
 
   // ---- RSS / Atom の読み取り ----
   const rss = `<?xml version="1.0"?><rss><channel><title>Feed</title>
@@ -53,6 +54,39 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   let threw = false; try { normalize({}); } catch { threw = true; }
   ok(threw, 'news.json の形が違えば読み込まない');
 
+  // ---- 日本語化・タグ（Claude は偽物に差し替える） ----
+  ok(JSON.stringify(TAGS) === JSON.stringify(tr.TAGS), 'タグの一覧がアプリとスクリプトで同じ');
+  const calls = [];
+  const fake = reply => ({beta: {messages: {create: async req => { calls.push(req); return reply(req); }}}});
+  const echo = req => {
+    const input = JSON.parse(req.messages[0].content.split('\n\n')[1]);
+    return {stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify({items: input.map(x => ({id: x.id, title_ja: '訳：' + x.title, summary_ja: '要約：' + x.text.slice(0, 10), tags: ['形而上学', '存在しないタグ', '形而上学']}))})}]};
+  };
+  const arts = Array.from({length: 17}, (_, i) => ({source: 'dn', title: 'T' + i, link: 'https://e.org/' + i, text: 'body ' + i, summary: 's'}));
+  const prevNews = {items: [{link: 'https://e.org/0', title: 'T0', title_ja: '前の訳', summary_ja: '前の要約', tags: ['論理学']}, {link: 'https://e.org/1', title: '題名が変わった', title_ja: '古い'}]};
+  const res = await tr.translate(arts, prevNews, fake(echo));
+  ok(res.reused === 1 && res.made === 16 && res.failed === 0, '訳済みは使い回し、残りを訳す（' + JSON.stringify(res) + '）');
+  ok(calls.length === 2, '15件ずつまとめて頼む（' + calls.length + '回）');
+  ok(arts[0].title_ja === '前の訳' && arts[0].tags.join() === '論理学', '同じリンク・同じ題名なら前の訳とタグ');
+  ok(arts[1].title_ja === '訳：T1', '題名が変わった記事は訳し直す');
+  ok(arts[2].tags.join() === '形而上学', 'タグは一覧にあるものだけ・重複なし');
+  ok(calls[0].model === 'claude-opus-5-5' && calls[0].output_config.format.type === 'json_schema' && calls[0].fallbacks === 'default', 'モデル・構造化出力・フォールバックの指定');
+  ok(!JSON.stringify(calls[0].messages).includes('差異 3'), '関心語は送らない');
+  const arts2 = [{source: 'x', title: 'A', link: 'https://e.org/a', text: ''}];
+  const r2 = await tr.translate(arts2, null, fake(() => ({stop_reason: 'refusal', content: []})), () => {});
+  ok(r2.failed === 1 && !arts2[0].title_ja, '断られたら英語のまま');
+  const keep = [{title: 'X', link: 'https://e.org/x'}, {title: 'Y', link: 'https://e.org/y'}];
+  ok(tr.carryOver(keep, {items: [{link: 'https://e.org/x', title: 'X', title_ja: '外で訳した題名', summary_ja: '要約', tags: ['現象学', 'zz']}]}) === 1 && keep[0].title_ja === '外で訳した題名' && keep[0].tags.join() === '現象学' && !keep[1].title_ja,
+    'APIなしでも前回の訳とタグを引き継ぐ（外部で書き足した訳を翌朝消さない）');
+  const r3 = await tr.translate([{source: 'x', title: 'B', link: 'https://e.org/b'}], null, fake(() => { throw Error('net'); }), () => {});
+  ok(r3.failed === 1, '通信に失敗しても止まらない');
+
+  const ja = normalize({items: [{title: 'On Time', title_ja: '時間について', summary_ja: '差異と時間', link: 'https://e.org/t', tags: ['時間論', 'xx']}, {title: 'Jobs', link: 'https://e.org/j', tags: ['業界・学会']}]});
+  ok(ja.items[0].tags.join() === '時間論', 'news.json のタグは一覧にあるものだけ');
+  ok(score(ja.items[0], kws).score === 3, '日本語の要約でも関心語に当たる（差異）');
+  ok(rank(ja.items, kws, true, '業界・学会').map(x => x.title).join() === 'Jobs', 'タグで絞り込める');
+  ok(usedTags(ja.items).join() === '時間論,業界・学会', '使われているタグを一覧の順で');
+
   // ---- NEWS 画面 ----
   const {server, url} = await serve();
   const origin = url.replace(/\/$/, '');
@@ -62,7 +96,7 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   await routeNews(ctx, {generated: '2026-12-18T21:00:00Z', sources: [{id: 'dn', name: 'Daily Nous', ok: true}, {id: 'sep', name: 'SEP', ok: true}, {id: 'x', name: 'X', ok: false}],
     items: [
       {source: 'dn', title: 'Hiring roundup', link: 'https://ex.org/1', date: '2026-12-18T00:00:00Z', summary: 'jobs'},
-      {source: 'sep', title: 'Temporal Logic (revised)', link: 'https://ex.org/2', date: '2026-12-10T00:00:00Z', summary: 'tense, modality and time'},
+      {source: 'sep', title: 'Temporal Logic (revised)', link: 'https://ex.org/2', date: '2026-12-10T00:00:00Z', summary: 'tense, modality and time', title_ja: '時相論理（改訂）', summary_ja: '時制・様相・時間を扱う項目の改訂。', tags: ['論理学', '時間論']},
       {source: 'dn', title: '<img src=x onerror=alert(1)>', link: 'https://ex.org/3', date: '2026-12-11T00:00:00Z', summary: 'difference <script>alert(1)</script>'},
       {source: 'dn', title: 'Evil', link: 'javascript:alert(1)', date: '2026-12-12T00:00:00Z', summary: 'difference'},
     ]});
@@ -74,7 +108,10 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   await p.click('#newsLink');
   await p.waitForSelector('#newsList li a');
   const titles = await p.$$eval('#newsList li a', as => as.map(a => a.textContent));
-  ok(titles[0] === 'Temporal Logic (revised)' && !titles.includes('Hiring roundup'), '関連のみ：研究分野に当たる記事が上、無関係は出ない（' + titles.join(' / ') + '）');
+  ok(titles[0] === '時相論理（改訂）' && (await p.textContent('#newsList li .orig')) === 'Temporal Logic (revised)', '日本語の題名を出し、原題も添える');
+  ok((await p.textContent('#newsList li .s')) === '時制・様相・時間を扱う項目の改訂。', '日本語の要約を出す');
+  ok((await p.$$eval('#newsList li:first-child .tag', b => b.map(x => x.textContent))).join() === '論理学,時間論', '分野タグを出す');
+  ok(!titles.includes('Hiring roundup'), '関連のみ：研究分野に当たる記事が上、無関係は出ない（' + titles.join(' / ') + '）');
   ok(!titles.includes('Evil'), 'javascript: のリンクは出さない');
   ok(await p.$eval('#newsList', e => !e.querySelector('img,script')), '題名・説明のHTMLは文字として表示');
   const link = await p.$eval('#newsList li a', a => ({t: a.target, r: a.rel}));
@@ -82,6 +119,11 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   const info = await p.textContent('#newsInfo');
   ok(info.includes('3誌中2誌') && info.includes('関連 2件 / 全 3件'), '取得状況の表示（' + info + '）');
   ok((await p.$$eval('#newsList .hit', e => e.map(x => x.textContent))).includes('temporal logic'), '当たった関心語を示す');
+
+  await p.click('#newsList .tag'); await p.waitForTimeout(50);
+  ok((await p.$$eval('#newsList li a', as => as.length)) === 1 && (await p.inputValue('#newsTag')) === '論理学', 'タグを押すとその分野だけ');
+  await p.click('#newsList .tag'); await p.waitForTimeout(50);
+  ok((await p.inputValue('#newsTag')) === '', 'もう一度押すと解除');
 
   await p.click('#newsAll'); await p.waitForTimeout(50);
   ok((await p.$$eval('#newsList li a', as => as.map(a => a.textContent)))[0] === 'Hiring roundup', 'すべて：新しい順に全件');
@@ -95,7 +137,7 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   await p.reload(); await p.waitForSelector('#newsList li a');
   ok((await p.inputValue('#newsKeywords')) === 'hiring 5', '関心語は端末内に保存される');
   await p.click('.kw summary'); await p.click('#newsKwReset'); await p.waitForTimeout(100);
-  ok((await p.$$eval('#newsList li a', as => as.map(a => a.textContent)))[0] === 'Temporal Logic (revised)', '既定に戻せる');
+  ok((await p.$$eval('#newsList li a', as => as.map(a => a.textContent)))[0] === '時相論理（改訂）', '既定に戻せる');
 
   // 取得できないとき
   const ctx2 = await b.newContext(); await noSplash(ctx2);

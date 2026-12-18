@@ -41,6 +41,10 @@ phenomenolog* 1
 様相 2
 存在論 2`;
 
+// 分野タグ（scripts/translate.mjs の TAGS と同じ並び）
+export const TAGS = ['分析哲学', '大陸哲学', '形而上学', '存在論', '認識論', '論理学', '言語哲学', '心の哲学', '現象学', '倫理学',
+  '政治哲学', '美学', '科学哲学', '数学の哲学', '宗教哲学', '時間論', '哲学史', '古代哲学', '中世哲学', '近世哲学', 'ドイツ観念論', '東洋哲学', '日本哲学', '業界・学会'];
+
 const ASCII = /^[a-z0-9 '\-]+$/;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -67,9 +71,9 @@ export function parseKeywords(text) {
   return out;
 }
 
-// 記事1件の点：題名の一致は2倍。語ごとに一度だけ数える
+// 記事1件の点：題名（原題・日本語訳）の一致は2倍。語ごとに一度だけ数える
 export function score(item, kws) {
-  const t = fold(item.title || ''), s = fold(item.summary || '');
+  const t = fold((item.title || '') + '\n' + (item.title_ja || '')), s = fold((item.summary || '') + '\n' + (item.summary_ja || ''));
   let total = 0; const hits = [];
   for (const k of kws) {
     const p = k.test(t) ? k.weight * 2 : k.test(s) ? k.weight : 0;
@@ -87,14 +91,19 @@ export function normalize(data) {
   const items = data.items.filter(x => x && typeof x === 'object').map(x => ({
     source: names.get(x.source) || str(x.source), title: str(x.title).slice(0, 300), link: safeLink(str(x.link)),
     date: Number.isFinite(Date.parse(x.date)) ? str(x.date) : '', summary: str(x.summary).slice(0, 600),
+    title_ja: str(x.title_ja).slice(0, 300), summary_ja: str(x.summary_ja).slice(0, 600),
+    tags: Array.isArray(x.tags) ? [...new Set(x.tags.filter(t => TAGS.includes(t)))] : [],
   })).filter(x => x.title && x.link);
   const sources = (Array.isArray(data.sources) ? data.sources : []).filter(s => s && typeof s === 'object').map(s => ({name: str(s.name) || str(s.id), ok: s.ok === true}));
   return {generated: Number.isFinite(Date.parse(data.generated)) ? data.generated : '', sources, items};
 }
 
-// 並べ替え：関連のみなら点の高い順（同点は新しい順）、すべてなら新しい順
-export function rank(items, kws, all = false) {
-  const scored = items.map(x => ({...x, ...score(x, kws)}));
+// 記事に付いているタグを一覧の順で返す（絞り込みの選択肢）
+export const usedTags = items => TAGS.filter(t => items.some(x => x.tags?.includes(t)));
+
+// 並べ替え：関連のみなら点の高い順（同点は新しい順）、すべてなら新しい順。tag を渡すとその分野だけ
+export function rank(items, kws, all = false, tag = '') {
+  const scored = items.filter(x => !tag || x.tags?.includes(tag)).map(x => ({...x, ...score(x, kws)}));
   const byDate = (a, b) => (b.date || '').localeCompare(a.date || '');
   if (all) return scored.sort(byDate);
   return scored.filter(x => x.score > 0).sort((a, b) => b.score - a.score || byDate(a, b));

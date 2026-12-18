@@ -1,0 +1,9 @@
+{
+  "name": "amadeus-news-scripts",
+  "private": true,
+  "description": "news.json を作る GitHub Actions 用のスクリプトの依存。アプリ本体はこれを使わない（ビルドなし・外部ライブラリなしのまま）。",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  }
+}
