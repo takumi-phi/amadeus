@@ -48,16 +48,25 @@ async function ask(client, batch) {
   return JSON.parse(text).items;
 }
 
-// items を書き換えて title_ja・summary_ja・tags を足す。戻り値は {reused, made, failed}
-export async function translate(items, prev, client, log = () => {}) {
-  const old = new Map((prev?.items || []).filter(x => x && x.title_ja).map(x => [x.link, x]));
-  const todo = [];
-  let reused = 0, made = 0, failed = 0;
+// 前回の news.json から、同じリンク・同じ原題の記事の訳とタグを写す。写した件数を返す
+export function carryOver(items, prev) {
+  const old = new Map((prev?.items || []).filter(x => x && typeof x.title_ja === 'string' && x.title_ja).map(x => [x.link, x]));
+  let n = 0;
   for (const x of items) {
     const o = old.get(x.link);
-    if (o && o.title === x.title) { x.title_ja = o.title_ja; x.summary_ja = o.summary_ja || ''; x.tags = Array.isArray(o.tags) ? o.tags.filter(t => TAGS.includes(t)) : []; reused++; }
-    else todo.push(x);
+    if (!o || o.title !== x.title || x.title_ja) continue;
+    x.title_ja = o.title_ja.slice(0, 300); x.summary_ja = typeof o.summary_ja === 'string' ? o.summary_ja.slice(0, 400) : '';
+    x.tags = Array.isArray(o.tags) ? [...new Set(o.tags.filter(t => TAGS.includes(t)))].slice(0, 3) : [];
+    n++;
   }
+  return n;
+}
+
+// items を書き換えて title_ja・summary_ja・tags を足す（まだ訳のない記事だけ）。戻り値は {reused, made, failed}
+export async function translate(items, prev, client, log = () => {}) {
+  const reused = carryOver(items, prev);
+  const todo = items.filter(x => !x.title_ja);
+  let made = 0, failed = 0;
   for (let i = 0; i < todo.length; i += BATCH) {
     const batch = todo.slice(i, i + BATCH);
     try {

@@ -75,6 +75,9 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   const arts2 = [{source: 'x', title: 'A', link: 'https://e.org/a', text: ''}];
   const r2 = await tr.translate(arts2, null, fake(() => ({stop_reason: 'refusal', content: []})), () => {});
   ok(r2.failed === 1 && !arts2[0].title_ja, '断られたら英語のまま');
+  const keep = [{title: 'X', link: 'https://e.org/x'}, {title: 'Y', link: 'https://e.org/y'}];
+  ok(tr.carryOver(keep, {items: [{link: 'https://e.org/x', title: 'X', title_ja: '外で訳した題名', summary_ja: '要約', tags: ['現象学', 'zz']}]}) === 1 && keep[0].title_ja === '外で訳した題名' && keep[0].tags.join() === '現象学' && !keep[1].title_ja,
+    'APIなしでも前回の訳とタグを引き継ぐ（外部で書き足した訳を翌朝消さない）');
   const r3 = await tr.translate([{source: 'x', title: 'B', link: 'https://e.org/b'}], null, fake(() => { throw Error('net'); }), () => {});
   ok(r3.failed === 1, '通信に失敗しても止まらない');
 
