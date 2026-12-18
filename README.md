@@ -8,11 +8,12 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。外部への通信はしない（Content-Security-Policy で禁止）。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.5（Phase 0 骨格＋iPhone対応＋起動演出＋Biblioscope同期）
+## 現在の状態：v0.0.6（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋Biblioscope同期）
 
 | 範囲 | 状態 |
 | --- | --- |
 | メインメニュー4択（WRITE 書く／BUILD 組む／INSPECT 点検する／EXPORT 書き出す）＋右上のSETTINGS。表記は英語、各項目の下に日本語の説明 | 済 |
+| 全体検索：メニュー上部の検索バー。題目・テーゼ・節の本文・論証部品・版の名前をまとめて探す。全角半角と大文字小文字を区別せず、空白区切りはAND。本文の一致はその節へ移って光らせる。Enterで先頭へ、↓↑で結果を移動、Escで消す | 済 |
 | A-UI-02 Branch Resolve（選んだ項目だけ残り、ほかがフェードアウトしてから遷移。連打防止・矢印キー・モーション軽減） | 済 |
 | F1 文書種別と節の骨格（問題提起→基本の立場→論点→展望→想定反論と応答→結論）、テーゼ一文欄 | 骨格のみ（字数目安の設定はPhase 1） |
 | F6 本文：節ごとの入力・自動保存・文字数 | 最小形（版の保存と比較・注の採番・部品参照はPhase 1） |
@@ -34,6 +35,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | `js/store.js` | IndexedDB への保存（Biblioscope の保存規則を引き継ぐ） |
 | `js/backup.js` | JSONバックアップ・復元・バックアップ警告 |
 | `js/merge.js` | 統合規則（純粋関数） |
+| `js/search.js` | 全体検索（純粋関数） |
 | `js/schema.js` | データの形・文書種別・論証部品の種類と状態・schema版番号 |
 | `js/biblioscope.js` | Biblioscopeからの同期（JSON・同じ端末のlocalStorage）、出典表記、文献メモの検索 |
 | `js/config.js` | 演出の調整値（A-UI-01／A-UI-02） |
@@ -83,12 +85,13 @@ PRを出すと GitHub Actions が全試験を実行する。手元では：
 
 ```
 npm install && npx playwright install chromium   # 初回のみ
-npm test        # merge（ブラウザ不要）・smoke・restore・phone・sync
+npm test        # merge（ブラウザ不要）・search・smoke・restore・phone・sync
 ```
 
 Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/google-chrome npm test` のように手元のChromeを指定できる。
 
 - `merge.js`：新しい方が勝つ、削除の非復活など統合規則。
+- `search.js`：検索の規則（AND・全角半角・並び順・抜粋・ハイライト）と、メニュー上部の検索バーの操作（Enterで節へ移る・戻ると結果が残る・Escで4択に戻る）。
 - `smoke.js`：起動演出（出る・消える・再読込で出ない・タップで飛ばせる・モーション軽減）、4択、Branch Resolve（遷移前に他がフェードアウト・連打で二重遷移しない・矢印キー）、文書作成と自動保存・再読込、2タブ、未バックアップ警告、モーション軽減、iPhone幅（320/390/430px）のはみ出しと入力欄16px、CSP違反・外部通信なし。
 - `phone.js`：iPhone SE（375×553）で4択が一画面に収まる、タップで選べる、ボタン44px、本文欄が伸びる、上部バーが残る、320〜430pxで横はみ出しなし、manifestとアイコン。実機ではなくChromiumでの模擬。
 - `restore.js`：空の環境へのJSON復元（全項目一致）、削除の非復活、別アプリのJSONの拒否。
