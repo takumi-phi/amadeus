@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const {chromium} = require('playwright');
 const ROOT = path.join(__dirname, '..');
-const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8'};
+const TYPES = {'.webmanifest': 'application/manifest+json', '.png': 'image/png', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8'};
 
 async function serve() {
   const server = http.createServer((q, r) => {

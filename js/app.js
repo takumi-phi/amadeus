@@ -8,6 +8,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const status = (s, warn = false) => { $('status').textContent = s; $('status').className = 'status' + (warn ? ' warn' : ''); };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+// 入力に合わせて高さを伸ばす（iPhoneで欄の中だけスクロールする窮屈さを避ける）
+const grow = ta => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
 const count = s => [...s.replace(/\s/g, '')].length; // 空白を除いた文字数（サロゲートペアは1字）
 
 // ---- 画面切り替え ------------------------------------------------------
@@ -98,14 +100,15 @@ async function renderDoc(id) {
     lab.append(document.createTextNode(s.title), c);
     ta.value = s.body;
     const upd = () => { c.textContent = count(ta.value) + '字' + (s.target ? ' / 目安 ' + s.target + '字' : ''); };
-    ta.oninput = () => { s.body = ta.value; upd(); scheduleSave(); };
+    ta.oninput = () => { s.body = ta.value; upd(); grow(ta); scheduleSave(); };
     upd();
     wrap.append(lab, ta); box.append(wrap);
   }
+  requestAnimationFrame(() => { for (const ta of document.querySelectorAll('[data-screen=doc] textarea')) grow(ta); });
   return true;
 }
 $('docTitle').oninput = () => { current.title = $('docTitle').value; scheduleSave(); };
-$('docThesis').oninput = () => { current.thesis = $('docThesis').value; scheduleSave(); };
+$('docThesis').oninput = () => { current.thesis = $('docThesis').value; grow($('docThesis')); scheduleSave(); };
 function scheduleSave() { clearTimeout(saveTimer); status('未保存…'); saveTimer = setTimeout(saveDoc, 600); }
 async function saveDoc() {
   clearTimeout(saveTimer);

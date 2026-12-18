@@ -8,7 +8,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。外部への通信はしない（Content-Security-Policy で禁止）。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.1（Phase 0 骨格）
+## 現在の状態：v0.0.2（Phase 0 骨格＋iPhone対応）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -19,6 +19,8 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | F5 JSONバックアップ・復元（schema版番号付き）、未バックアップ警告 | 済（Markdown・CSVはPhase 1） |
 | F2 論証部品・論証マップ | データの形のみ（`js/schema.js`）。画面はPhase 1 |
 | F3 整合性チェック | Phase 2 |
+| iPhoneのSafari：4択が一画面に収まる、タップ領域44px、ノッチ・ホームバーを避ける、上部バー固定、本文欄が入力に合わせて伸びる | 済 |
+| ホーム画面に追加（アイコン・単体表示。`manifest.webmanifest`） | 済 |
 | A-UI-01 起動演出 | 仮実装・既定で無効（`?splash=1` で試し見）。秒数・初回のみ表示は未決 |
 
 ## ファイル
@@ -33,6 +35,7 @@ Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証�
 | `js/merge.js` | 統合規則（純粋関数） |
 | `js/schema.js` | データの形・文書種別・論証部品の種類と状態・schema版番号 |
 | `js/config.js` | 演出の調整値（A-UI-01／A-UI-02） |
+| `manifest.webmanifest`・`icons/` | ホーム画面に追加したときの名前・アイコン・単体表示 |
 
 ## 保存の規則（Biblioscope から引き継いだもの）
 
@@ -68,14 +71,19 @@ PRを出すと GitHub Actions が全試験を実行する。手元では：
 
 ```
 npm install && npx playwright install chromium   # 初回のみ
-npm test        # merge（ブラウザ不要）・smoke・restore
+npm test        # merge（ブラウザ不要）・smoke・restore・phone
 ```
 
 Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/google-chrome npm test` のように手元のChromeを指定できる。
 
 - `merge.js`：新しい方が勝つ、削除の非復活など統合規則。
 - `smoke.js`：4択、Branch Resolve（遷移前に他がフェードアウト・連打で二重遷移しない・矢印キー）、文書作成と自動保存・再読込、2タブ、未バックアップ警告、モーション軽減、iPhone幅（320/390/430px）のはみ出しと入力欄16px、CSP違反・外部通信なし。
+- `phone.js`：iPhone SE（375×553）で4択が一画面に収まる、タップで選べる、ボタン44px、本文欄が伸びる、上部バーが残る、320〜430pxで横はみ出しなし、manifestとアイコン。実機ではなくChromiumでの模擬。
 - `restore.js`：空の環境へのJSON復元（全項目一致）、削除の非復活、別アプリのJSONの拒否。
+
+## iPhone・iPadで使う
+
+Safariで https://takumi-phi.github.io/amadeus/ を開き、共有ボタン →「ホーム画面に追加」。単体のアプリとして開け、Safariの7日制限による自動削除も受けにくくなる。保存場所はSafariのタブとホーム画面のアプリで別々、iPhoneとiPadでも別々なので、移すときは「書き出す」のJSONバックアップと復元を使う。
 
 ## 手元で開く
 
