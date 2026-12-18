@@ -1,7 +1,7 @@
 /* 黒基調・深紅の信号線（企画書 A-UI-01 の色調をアプリ全体に通す） */
 :root{
   color-scheme:dark;
-  --bg:#0b0b0d;--panel:#141418;--fg:#e8e6e3;--muted:#9a9aa3;--line:#2a2a31;
+  --bg:#000;--panel:#0b0b0e;--fg:#e8e6e3;--muted:#8d8d96;--line:#1f1f25;
   --accent:#b3122e;--accent-hi:#e0334f;--soft:#2a1016;
   --fade:320ms;--enter:400ms;--scale:1.08;
 }
@@ -11,9 +11,9 @@ a{color:var(--accent-hi)}
 [hidden]{display:none!important}
 .muted{color:var(--muted)}
 
-.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;background:rgba(11,11,13,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line)}
-.brand{color:var(--fg);text-decoration:none;font-weight:700;letter-spacing:.35em}
+.brand{color:var(--fg);text-decoration:none;font-weight:400;letter-spacing:.45em}
 .status{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status.warn{color:var(--accent-hi)}
 .gear{font-size:11px;letter-spacing:.15em;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:0 10px;min-height:32px;display:inline-flex;align-items:center}
@@ -22,7 +22,7 @@ a{color:var(--accent-hi)}
 main{max-width:880px;margin:auto;padding:24px max(16px,env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 button,a,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-h1{font-size:20px;font-weight:500;letter-spacing:.32em;margin:0 0 16px}
+h1{font-size:20px;font-weight:300;letter-spacing:.45em;margin:0 0 16px}
 label{display:block;font-weight:600;margin:14px 0 4px}
 input,textarea,select,button{font:inherit;color:var(--fg)}
 input,textarea,select{width:100%;padding:9px 10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;font-size:16px} /* 16px：iOSのフォーカス時自動拡大を防ぐ */
@@ -79,13 +79,20 @@ button.danger{color:var(--accent-hi)}
 /* ---- A-UI-02 Branch Resolve ---- */
 .lead{color:var(--muted);letter-spacing:.2em;margin:18px 0 12px}
 .branches{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative}
-.branch{display:block;text-align:left;padding:22px 18px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(135deg,var(--panel),#101014);
-  transition:opacity var(--fade) ease,transform var(--fade) ease,filter var(--fade) ease,border-color var(--fade) ease}
-.branch b{display:block;font-size:20px;font-weight:500;letter-spacing:.32em}
+.branch{position:relative;display:block;text-align:left;padding:22px 18px 22px 56px;border:1px solid var(--line);border-radius:4px;background:transparent;
+  transition:opacity var(--fade) ease,transform var(--fade) ease,filter var(--fade) ease,border-color var(--fade) ease,box-shadow var(--fade) ease}
+/* 起動演出と同じ深紅の信号線と結節点 */
+.branch::before{content:"";position:absolute;left:0;top:50%;width:30px;height:1px;background:var(--accent);transition:background var(--fade),width var(--fade)}
+.branch::after{content:"";position:absolute;left:30px;top:50%;width:5px;height:5px;margin:-2px 0 0 -2px;border-radius:50%;background:var(--accent-hi);opacity:.55;transition:opacity var(--fade),transform var(--fade)}
+.branch b{display:block;font-size:20px;font-weight:300;letter-spacing:.45em}
 .branch span{font-size:12px;color:var(--muted)}
-.branch:hover{border-color:var(--accent)}
+.branch:hover,.branch:focus-visible{border-color:var(--accent)}
+.branch:hover::after,.branch:focus-visible::after{opacity:1}
+.branch:focus-visible{outline:none;box-shadow:0 0 0 1px var(--accent)}
 .branches.resolving .branch{pointer-events:none}
 .branches.resolving .branch:not(.chosen){opacity:0;transform:translateY(6px);filter:blur(3px)}
+.branches.resolving .branch.chosen::before{background:var(--accent-hi)}
+.branches.resolving .branch.chosen::after{opacity:1;transform:scale(1.6)}
 .branches.resolving .branch.chosen{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 24px -6px var(--accent);transform:translate(var(--dx,0),var(--dy,0)) scale(var(--scale))}
 .screen.entering{animation:enter var(--enter) ease both}
 @keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -125,11 +132,55 @@ button.danger{color:var(--accent-hi)}
   h1{font-size:18px;margin-bottom:12px}
   .lead{margin:8px 0 10px}
   .branches{grid-template-columns:1fr;gap:10px}
-  .branch{padding:14px 16px;min-height:64px}
+  .branch{padding:14px 16px 14px 50px;min-height:64px}
+  .branch::before{width:26px}.branch::after{left:26px}
   .branch b{font-size:18px}
   .newdoc>input{flex-basis:100%}
   .newdoc>select{flex:1}
   textarea{min-height:96px}
   .title{font-size:18px}
   .kv{grid-template-columns:5em 1fr}
+}
+
+/* ---- 組む：論証部品と論証マップ（ツリー） ---- */
+h2{font-size:14px;font-weight:600;letter-spacing:.25em;color:var(--muted);margin:28px 0 8px;border-top:1px solid var(--line);padding-top:16px}
+.small{font-size:12px}
+.actions.tight{margin-top:4px}
+#newPartText{min-height:72px;margin-top:8px}
+[data-screen=compose] .row,[data-screen=part] .row{margin-top:8px}
+[data-screen=compose] .row>select,[data-screen=part] .row>select{flex:1;min-width:0;width:auto}
+.tree{margin-top:8px}
+.tree .branchlist{list-style:none;margin:0;padding:0}
+.tree .branchlist .branchlist{margin-left:10px;padding-left:12px;border-left:1px solid var(--accent)}
+.tree .node{position:relative;margin:2px 0}
+.tree .branchlist .branchlist>.node::before{content:"";position:absolute;left:-12px;top:20px;width:10px;border-top:1px solid var(--accent)}
+.tree summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px}
+.tree summary::-webkit-details-marker{display:none}
+.tree summary::before{content:"▸";color:var(--accent-hi);width:12px;flex:none;transition:transform .15s ease}
+.tree details[open]>summary::before{transform:rotate(90deg)}
+.tree .node-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-height:40px;min-width:0;flex:1}
+.tree .node-row.leaf{padding-left:18px}
+.tree .node-row a{color:var(--fg);text-decoration:none;font-weight:600;overflow-wrap:anywhere;min-width:0;padding:6px 0}
+.tree .node[data-type=テーゼ]>details>summary a,.tree .node[data-type=テーゼ]>.node-row a{color:var(--accent-hi)}
+.tree .ptype,.tree .rel,.tree .pstatus,.tree .kids,.tree .mark-cycle,.tree .mark-repeat{font-size:11px;line-height:1.6;border-radius:4px;padding:0 6px;white-space:nowrap}
+.tree .ptype{border:1px solid var(--line);color:var(--muted)}
+.tree .rel{background:var(--panel);color:var(--muted)}
+.tree .rel.rel-反論{background:var(--soft);color:var(--accent-hi)}
+.tree .rel.rel-応答{color:#7fb3a6}
+.tree .node-row.rel-反論>.ptype{border-color:var(--accent);color:var(--accent-hi)}
+.tree .node-row.rel-応答>.ptype{border-color:#3d5c55;color:#7fb3a6}
+.tree .pstatus{color:var(--muted)}
+.tree .kids{color:var(--muted)}
+.tree .mark-cycle{background:var(--accent);color:#fff}
+.tree .mark-repeat{border:1px dashed var(--line);color:var(--muted)}
+.tree .node[data-status=棄却]>details>summary,.tree .node[data-status=棄却]>.node-row{opacity:.45;text-decoration:line-through}
+.tree .node[data-status=保留]>details>summary,.tree .node[data-status=保留]>.node-row{opacity:.7}
+.orphan-head{font-size:13px;font-weight:600;color:var(--muted);margin:20px 0 6px}
+.rels{list-style:none;padding:0;margin:0}
+.rels li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;border-top:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
+.rels li a{min-width:0}
+.rels .small-btn{margin-left:auto;min-height:36px;padding:4px 10px;font-size:13px}
+@media (max-width:520px){
+  .tree .branchlist .branchlist{margin-left:6px;padding-left:8px}
+  .tree .branchlist .branchlist>.node::before{left:-8px;width:6px}
 }
