@@ -1,7 +1,7 @@
 /* 黒基調・深紅の信号線（企画書 A-UI-01 の色調をアプリ全体に通す） */
 :root{
   color-scheme:dark;
-  --bg:#0b0b0d;--panel:#141418;--fg:#e8e6e3;--muted:#9a9aa3;--line:#2a2a31;
+  --bg:#000;--panel:#0b0b0e;--fg:#e8e6e3;--muted:#8d8d96;--line:#1f1f25;
   --accent:#b3122e;--accent-hi:#e0334f;--soft:#2a1016;
   --fade:320ms;--enter:400ms;--scale:1.08;
 }
@@ -11,9 +11,9 @@ a{color:var(--accent-hi)}
 [hidden]{display:none!important}
 .muted{color:var(--muted)}
 
-.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;background:rgba(11,11,13,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line)}
-.brand{color:var(--fg);text-decoration:none;font-weight:700;letter-spacing:.35em}
+.brand{color:var(--fg);text-decoration:none;font-weight:400;letter-spacing:.45em}
 .status{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status.warn{color:var(--accent-hi)}
 .gear{font-size:11px;letter-spacing:.15em;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:0 10px;min-height:32px;display:inline-flex;align-items:center}
@@ -22,7 +22,7 @@ a{color:var(--accent-hi)}
 main{max-width:880px;margin:auto;padding:24px max(16px,env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 button,a,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-h1{font-size:20px;font-weight:500;letter-spacing:.32em;margin:0 0 16px}
+h1{font-size:20px;font-weight:300;letter-spacing:.45em;margin:0 0 16px}
 label{display:block;font-weight:600;margin:14px 0 4px}
 input,textarea,select,button{font:inherit;color:var(--fg)}
 input,textarea,select{width:100%;padding:9px 10px;background:var(--panel);border:1px solid var(--line);border-radius:7px;font-size:16px} /* 16px：iOSのフォーカス時自動拡大を防ぐ */
@@ -66,13 +66,20 @@ button.danger{color:var(--accent-hi)}
 /* ---- A-UI-02 Branch Resolve ---- */
 .lead{color:var(--muted);letter-spacing:.2em;margin:18px 0 12px}
 .branches{display:grid;grid-template-columns:1fr 1fr;gap:12px;position:relative}
-.branch{display:block;text-align:left;padding:22px 18px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(135deg,var(--panel),#101014);
-  transition:opacity var(--fade) ease,transform var(--fade) ease,filter var(--fade) ease,border-color var(--fade) ease}
-.branch b{display:block;font-size:20px;font-weight:500;letter-spacing:.32em}
+.branch{position:relative;display:block;text-align:left;padding:22px 18px 22px 56px;border:1px solid var(--line);border-radius:4px;background:transparent;
+  transition:opacity var(--fade) ease,transform var(--fade) ease,filter var(--fade) ease,border-color var(--fade) ease,box-shadow var(--fade) ease}
+/* 起動演出と同じ深紅の信号線と結節点 */
+.branch::before{content:"";position:absolute;left:0;top:50%;width:30px;height:1px;background:var(--accent);transition:background var(--fade),width var(--fade)}
+.branch::after{content:"";position:absolute;left:30px;top:50%;width:5px;height:5px;margin:-2px 0 0 -2px;border-radius:50%;background:var(--accent-hi);opacity:.55;transition:opacity var(--fade),transform var(--fade)}
+.branch b{display:block;font-size:20px;font-weight:300;letter-spacing:.45em}
 .branch span{font-size:12px;color:var(--muted)}
-.branch:hover{border-color:var(--accent)}
+.branch:hover,.branch:focus-visible{border-color:var(--accent)}
+.branch:hover::after,.branch:focus-visible::after{opacity:1}
+.branch:focus-visible{outline:none;box-shadow:0 0 0 1px var(--accent)}
 .branches.resolving .branch{pointer-events:none}
 .branches.resolving .branch:not(.chosen){opacity:0;transform:translateY(6px);filter:blur(3px)}
+.branches.resolving .branch.chosen::before{background:var(--accent-hi)}
+.branches.resolving .branch.chosen::after{opacity:1;transform:scale(1.6)}
 .branches.resolving .branch.chosen{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 0 24px -6px var(--accent);transform:translate(var(--dx,0),var(--dy,0)) scale(var(--scale))}
 .screen.entering{animation:enter var(--enter) ease both}
 @keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -112,7 +119,8 @@ button.danger{color:var(--accent-hi)}
   h1{font-size:18px;margin-bottom:12px}
   .lead{margin:8px 0 10px}
   .branches{grid-template-columns:1fr;gap:10px}
-  .branch{padding:14px 16px;min-height:64px}
+  .branch{padding:14px 16px 14px 50px;min-height:64px}
+  .branch::before{width:26px}.branch::after{left:26px}
   .branch b{font-size:18px}
   .newdoc>input{flex-basis:100%}
   .newdoc>select{flex:1}
