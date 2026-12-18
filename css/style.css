@@ -152,8 +152,8 @@ h2{font-size:14px;font-weight:600;letter-spacing:.25em;color:var(--muted);margin
 .tree .ptype,.tree .rel,.tree .pstatus,.tree .kids,.tree .mark-cycle,.tree .mark-repeat{font-size:11px;line-height:1.6;border-radius:4px;padding:0 6px;white-space:nowrap}
 .tree .ptype{border:1px solid var(--line);color:var(--muted)}
 .tree .rel{background:var(--panel);color:var(--muted)}
-.tree .rel-反論{background:var(--soft);color:var(--accent-hi)}
-.tree .rel-応答{color:#7fb3a6}
+.tree .rel.rel-反論{background:var(--soft);color:var(--accent-hi)}
+.tree .rel.rel-応答{color:#7fb3a6}
 .tree .node-row.rel-反論>.ptype{border-color:var(--accent);color:var(--accent-hi)}
 .tree .node-row.rel-応答>.ptype{border-color:#3d5c55;color:#7fb3a6}
 .tree .pstatus{color:var(--muted)}
