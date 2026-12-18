@@ -1,6 +1,7 @@
 import * as store from './store.js';
 import * as backup from './backup.js';
-import {DOC_KINDS, newDocument} from './schema.js';
+import {DOC_KINDS, PART_TYPES, PART_STATUSES, RELATIONS, newDocument, uid, now} from './schema.js';
+import {buildTree, partName, EDGE} from './tree.js';
 import {SPLASH, BRANCH} from './config.js';
 import {search, split} from './search.js';
 
@@ -24,11 +25,15 @@ function show(name) {
 
 async function route() {
   const [name, arg, sub] = location.hash.slice(1).split('/');
+  if (saveTimer) await saveDoc();        // 別の画面へ移る前に書きかけを保存する
+  if (partTimer) await savePart();
   resetBranches();
   switch (name) {
     case 'write': await renderDocList(); show('write'); break;
     case 'doc': if (await renderDoc(arg)) { show('doc'); if (sub) focusSection(sub); } else location.hash = '#write'; break;
-    case 'compose': case 'check': show(name); break;
+    case 'compose': await renderBuild(arg); show('compose'); break;
+    case 'part': if (await renderPart(arg)) show('part'); else location.hash = '#compose'; break;
+    case 'check': show(name); break;
     case 'export': await renderBackup(); show('export'); break;
     case 'settings': await renderSettings(); show('settings'); break;
     default: show('menu'); if ($('q').value) await runSearch(); else $('branches').querySelector('.branch')?.focus({preventScroll: true});
@@ -153,7 +158,7 @@ $('docTitle').oninput = () => { current.title = $('docTitle').value; scheduleSav
 $('docThesis').oninput = () => { current.thesis = $('docThesis').value; grow($('docThesis')); scheduleSave(); };
 function scheduleSave() { clearTimeout(saveTimer); status('未保存…'); saveTimer = setTimeout(saveDoc, 600); }
 async function saveDoc() {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = 0;
   if (!current) return;
   try {
     const okWrite = await store.put('documents', current);
@@ -168,8 +173,179 @@ $('deleteDoc').onclick = async () => {
   if (!current || !confirm('「' + (current.title || '無題') + '」を削除しますか？')) return;
   clearTimeout(saveTimer); saveTimer = 0;
   await store.remove('documents', current.id);
+  const parts = (await store.getAll('parts')).filter(p => p.docId === current.id); // 文書の論証部品も消す
+  await store.removeMany('parts', Object.fromEntries(parts.map(p => [p.id, now()])));
   await backup.markChanged();
   current = null; location.hash = '#write';
+};
+
+// ---- 組む：論証部品と論証マップ（F2） ---------------------------------
+// 部品の関係は schema の RELATIONS（依る・定義する・反論する・応答する）で、関係を持つ側の部品に保存する。
+// 追加フォームの「根拠になる」だけは向きが逆で、つなぐ先の部品に「依る」を足す。
+const REL_HINT = {依る: 'この部品が依る先', 定義する: 'この部品が定義するもの', 反論する: 'この部品が反論する先', 応答する: 'この部品が応答する先'};
+const SUPPORTS = '根拠になる';
+const DEFAULT_REL = {定義: '定義する', 公理: SUPPORTS, 前提: SUPPORTS, 命題: SUPPORTS, 論証: SUPPORTS, 想定反論: '反論する', 応答: '応答する'};
+for (const t of PART_TYPES) { $('newPartType').append(new Option(t, t)); $('partType').append(new Option(t, t)); }
+for (const s of PART_STATUSES) $('partStatus').append(new Option(s, s));
+$('newPartRel').append(new Option('（つながない）', ''), new Option('根拠になる：つなぐ先がこの部品に依る', SUPPORTS));
+for (const r of RELATIONS) { $('newPartRel').append(new Option(r + '：' + REL_HINT[r], r)); $('relType').append(new Option(r, r)); }
+
+let buildDocId = '', buildParts = [];
+const docParts = async docId => (await store.getAll('parts')).filter(p => p.docId === docId);
+const partOptions = (sel, parts, except = '') => {
+  const keep = sel.value; sel.replaceChildren();
+  for (const p of parts) if (p.id !== except) sel.append(new Option('〔' + p.type + '〕' + partName(p, 24), p.id));
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  sel.disabled = !sel.options.length;
+};
+
+async function renderBuild(docId) {
+  const docs = (await store.getAll('documents')).sort((a, b) => b.updated.localeCompare(a.updated));
+  $('buildEmpty').hidden = docs.length > 0; $('buildBody').hidden = !docs.length;
+  if (!docs.length) return;
+  buildDocId = docs.some(d => d.id === docId) ? docId : docs.some(d => d.id === buildDocId) ? buildDocId : docs[0].id;
+  const sel = $('buildDoc'); sel.replaceChildren();
+  for (const d of docs) sel.append(new Option(d.title || '（無題）', d.id, false, d.id === buildDocId));
+  sel.value = buildDocId;
+  buildParts = await docParts(buildDocId);
+  renderTree(buildParts);
+  partOptions($('newPartTo'), buildParts);
+}
+$('buildDoc').onchange = () => { location.hash = '#compose/' + $('buildDoc').value; };
+
+function renderTree(parts) {
+  const {roots, orphans, cycles} = buildTree(parts);
+  const box = $('tree'); box.replaceChildren();
+  $('treeEmpty').hidden = parts.length > 0;
+  $('treeCycle').hidden = !cycles;
+  $('treeCycle').textContent = cycles ? '循環している関係が' + cycles + '箇所あります（↻ の印）。' : '';
+  if (roots.length) box.append(treeList(roots));
+  else if (parts.length) box.append(el('p', 'テーゼがまだありません。種類「テーゼ」の部品を作ると、そこから枝が伸びる。', 'muted small'));
+  if (orphans.length) {
+    box.append(el('h3', 'テーゼにつながっていない部品', 'orphan-head'));
+    box.append(treeList(orphans));
+  }
+}
+function treeList(nodes) {
+  const ul = el('ul', null, 'branchlist');
+  for (const n of nodes) ul.append(treeNode(n));
+  return ul;
+}
+function treeNode(n) {
+  const li = el('li', null, 'node');
+  li.dataset.status = n.part.status;
+  li.dataset.type = n.part.type;
+  const row = el('span', null, 'node-row');
+  const sameAsType = {定義する: '定義', 反論する: '想定反論', 応答する: '応答'}[n.rel] === n.part.type; // 「定義 定義」のような重複は出さない
+  if (n.rel && !sameAsType) row.append(el('span', EDGE[n.rel], 'rel rel-' + EDGE[n.rel]));
+  else if (n.rel) row.classList.add('rel-' + EDGE[n.rel]);
+  row.append(el('span', n.part.type, 'ptype'));
+  const a = el('a', partName(n.part)); a.href = '#part/' + n.part.id;
+  row.append(a);
+  if (n.part.status !== '種') row.append(el('span', n.part.status, 'pstatus'));
+  if (n.cycle) row.append(el('span', '↻ 循環', 'mark-cycle'));
+  else if (n.repeat) row.append(el('span', '既出', 'mark-repeat'));
+  if (n.children.length) {
+    const d = el('details'); d.open = true;
+    const s = el('summary'); s.append(row, el('span', String(n.children.length), 'kids'));
+    d.append(s, treeList(n.children));
+    li.append(d);
+  } else { row.classList.add('leaf'); li.append(row); }
+  return li;
+}
+$('treeOpen').onclick = () => { for (const d of $('tree').querySelectorAll('details')) d.open = true; };
+$('treeClose').onclick = () => { for (const d of $('tree').querySelectorAll('details')) d.open = false; };
+$('newPartType').onchange = () => { $('newPartRel').value = DEFAULT_REL[$('newPartType').value] || ''; };
+$('newPartRel').value = '';
+
+$('newPart').onclick = async () => {
+  const text = $('newPartText').value.trim(), label = $('newPartLabel').value.trim();
+  if (!text && !label) { status('見出しか内容を入れてください', true); $('newPartText').focus(); return; }
+  const t = now(), rel = $('newPartRel').value, to = $('newPartTo').value;
+  const p = {id: uid(), created: t, updated: t, docId: buildDocId, type: $('newPartType').value, status: '種', label, text, sectionId: '', relations: []};
+  if (rel && to && rel !== SUPPORTS) p.relations.push({type: rel, to});
+  await store.put('parts', p, {touch: false});
+  if (rel === SUPPORTS && to) {
+    const target = await store.get('parts', to);
+    if (target) await store.put('parts', {...target, relations: [...target.relations, {type: '依る', to: p.id}]});
+  }
+  await backup.markChanged();
+  $('newPartText').value = ''; $('newPartLabel').value = '';
+  status('部品を追加しました');
+  await renderBuild(buildDocId);
+  $('newPartTo').value = rel ? to : p.id; // 続けて同じ先に足しやすくする
+};
+
+// ---- 組む：部品の編集 ---------------------------------------------------
+let part = null, partTimer = 0;
+async function renderPart(id) {
+  part = await store.get('parts', id);
+  if (!part) return false;
+  buildDocId = part.docId;
+  $('partBack').href = '#compose/' + part.docId;
+  $('partType').value = part.type; $('partStatus').value = part.status;
+  $('partLabel').value = part.label; $('partText').value = part.text;
+  const doc = await store.get('documents', part.docId);
+  const sec = $('partSection'); sec.replaceChildren(new Option('（割り当てない）', ''));
+  for (const s of doc?.sections || []) sec.append(new Option(s.title, s.id));
+  sec.value = (doc?.sections || []).some(s => s.id === part.sectionId) ? part.sectionId : '';
+  const parts = await docParts(part.docId), byId = new Map(parts.map(p => [p.id, p]));
+  partOptions($('relTo'), parts, part.id);
+  $('addRel').disabled = $('relTo').disabled;
+  const out = $('partRels'); out.replaceChildren();
+  part.relations.forEach((r, i) => {
+    if (!byId.has(r.to)) return;
+    out.append(relItem(r.type + ' → ', byId.get(r.to), async () => { part.relations.splice(i, 1); await savePart(); await renderPart(part.id); }));
+  });
+  if (!out.children.length) out.append(el('li', 'まだ関係はありません。', 'muted'));
+  const inc = $('partIncoming'); inc.replaceChildren();
+  for (const p of parts) p.relations.forEach((r, i) => {
+    if (r.to !== part.id) return;
+    inc.append(relItem('', p, async () => {
+      const rels = p.relations.filter((_, j) => j !== i);
+      await store.put('parts', {...p, relations: rels}); await backup.markChanged(); await renderPart(part.id);
+    }, ' が ' + r.type));
+  });
+  if (!inc.children.length) inc.append(el('li', 'ありません。', 'muted'));
+  requestAnimationFrame(() => grow($('partText')));
+  return true;
+}
+function relItem(before, target, onRemove, after = '') {
+  const li = el('li'), a = el('a', '〔' + target.type + '〕' + partName(target, 30)), x = el('button', '外す', 'small-btn');
+  a.href = '#part/' + target.id;
+  li.append(document.createTextNode(before), a, document.createTextNode(after), x);
+  x.onclick = onRemove;
+  return li;
+}
+for (const [id, key] of [['partType', 'type'], ['partStatus', 'status'], ['partSection', 'sectionId']]) $(id).onchange = () => { part[key] = $(id).value; savePart(); };
+$('partLabel').oninput = () => { part.label = $('partLabel').value; schedulePart(); };
+$('partText').oninput = () => { part.text = $('partText').value; grow($('partText')); schedulePart(); };
+$('addRel').onclick = async () => {
+  const r = {type: $('relType').value, to: $('relTo').value};
+  if (!r.to || part.relations.some(x => x.type === r.type && x.to === r.to)) return;
+  part.relations.push(r); await savePart(); await renderPart(part.id);
+};
+function schedulePart() { clearTimeout(partTimer); status('未保存…'); partTimer = setTimeout(savePart, 600); }
+async function savePart() {
+  clearTimeout(partTimer); partTimer = 0;
+  if (!part) return;
+  try {
+    const okWrite = await store.put('parts', part);
+    part = await store.get('parts', part.id) || part;
+    await backup.markChanged();
+    status(okWrite ? '保存済み · ' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) : '別のタブの新しい変更があるため保存しませんでした。開き直してください。', !okWrite);
+  } catch (e) { status('保存に失敗しました。JSONバックアップを出力してください。', true); }
+}
+addEventListener('pagehide', () => { if (partTimer) savePart(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && partTimer) savePart(); });
+$('deletePart').onclick = async () => {
+  if (!part || !confirm('「' + partName(part) + '」を削除しますか？ この部品への関係も外れます。')) return;
+  clearTimeout(partTimer); partTimer = 0;
+  const id = part.id, docId = part.docId;
+  for (const p of await docParts(docId)) if (p.id !== id && p.relations.some(r => r.to === id)) await store.put('parts', {...p, relations: p.relations.filter(r => r.to !== id)});
+  await store.remove('parts', id);
+  await backup.markChanged();
+  part = null; location.hash = '#compose/' + docId;
 };
 
 // ---- 書き出す：JSONバックアップ・復元 -----------------------------------
@@ -240,7 +416,7 @@ document.documentElement.style.setProperty('--fade', BRANCH.fadeMs + 'ms');
 document.documentElement.style.setProperty('--enter', BRANCH.enterMs + 'ms');
 document.documentElement.style.setProperty('--scale', BRANCH.scale);
 addEventListener('hashchange', route);
-store.onChange(async () => { if (!location.hash.startsWith('#doc/')) await route(); else status('別のタブで変更がありました', true); });
+store.onChange(async () => { if (!/^#(doc|part)\//.test(location.hash)) await route(); else status('別のタブで変更がありました', true); });
 
 await store.open();
 status(store.storageOK ? '端末内保存が利用できます' : '端末内保存を確認できません。一時保存のみです', !store.storageOK);
