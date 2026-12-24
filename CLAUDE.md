@@ -1,6 +1,7 @@
-# Amadeus 開発メモ（エージェント向け）
+# Amadeus Thesis 開発メモ（エージェント向け）
 
-- 要件の正本は Notion「Amadeus｜論文執筆支援アプリ 開発企画書」4章。範囲外の機能を足さない。
+- 要件の正本は Notion「Amadeus Thesis｜論文執筆支援アプリ 開発企画書」4章。範囲外の機能を足さない。
+- 表示名は Amadeus Thesis。`js/schema.js` の `APP`・`DB_NAME`、BroadcastChannel・sessionStorage のキー、リポジトリ名と公開URLの `amadeus` は変えない（変えると既存の原稿とバックアップが読めなくなる）。
 - ビルドなし・外部ライブラリなし。外部通信は NEWS の news.json 読み込み（raw.githubusercontent.com、2026-12-18 拓未が許可）だけ。原稿・関心語を外へ送らない。CSP をこれ以上緩めない。ニュースの日本語化（Claude API）は Actions の中だけで行い、アプリからは呼ばない。
 - 原稿データ・JSONバックアップをコミットしない。
 - データの形を変えたら `js/schema.js` の `SCHEMA` と `migrate()`、README の JSON形式を更新する。

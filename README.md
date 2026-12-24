@@ -1,14 +1,16 @@
-# amadeus
-Amadeus｜論文執筆支援アプリ（哲学論文の骨格づくり・論証の組み立て・本文執筆・整合性の点検）
+# Amadeus Thesis
+Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・論証の組み立て・本文執筆・整合性の点検）
 
-要件の正本は Notion の「Amadeus｜論文執筆支援アプリ 開発企画書」4章（論文機能 要件定義 v0.1）。研究の正本は哲学研究OS。
+要件の正本は Notion の「Amadeus Thesis｜論文執筆支援アプリ 開発企画書」4章（論文機能 要件定義 v0.1）。研究の正本は哲学研究OS。
+
+名前は2026-12-24に「Amadeus」から改めた（拓未の決定。「Amadeus」は組織と全体の総称に空ける）。リポジトリ名・公開URL・保存庫の名前（IndexedDB `amadeus`）・JSONの `"app": "amadeus"` は、既存の原稿とバックアップを読めるように変えない。
 
 - 利用者・端末：拓未のみ。私用 iPad・iPhone（Safari）。
 - 構成：HTML/CSS/JavaScript（ESモジュール）、ビルドなし、外部ライブラリなし。GitHub Pages で配信する想定。
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）だけで、Content-Security-Policy でそれ以外を禁止する。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.10（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
+## 現在の状態：v0.0.11（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -117,6 +119,8 @@ Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/
 ## iPhone・iPadで使う
 
 Safariで https://takumi-phi.github.io/amadeus/ を開き、共有ボタン →「ホーム画面に追加」。単体のアプリとして開け、Safariの7日制限による自動削除も受けにくくなる。保存場所はSafariのタブとホーム画面のアプリで別々、iPhoneとiPadでも別々なので、移すときは「書き出す」のJSONバックアップと復元を使う。
+
+ホーム画面に追加するときの名前は「Thesis」。改名前に追加したアイコンの名前は「Amadeus」のまま残る。名前を変えるために消して追加し直すと、そのアプリの中の原稿も消えるおそれがあるので、先にJSONバックアップを書き出す。
 
 ## 手元で開く
 

@@ -32,7 +32,7 @@ export async function open() {
       if (!d.objectStoreNames.contains(META)) d.createObjectStore(META, {keyPath: 'key'});
       if (!d.objectStoreNames.contains(DELETED)) d.createObjectStore(DELETED, {keyPath: 'key'});
     };
-    r.onblocked = () => console.warn('古い版のAmadeusが別のタブで開いています');
+    r.onblocked = () => console.warn('古い版のAmadeus Thesisが別のタブで開いています');
     db = await req(r);
     db.onversionchange = () => { db.close(); location.reload(); }; // 新しい版が開かれたら譲る
     storageOK = true;

@@ -746,7 +746,7 @@ $('file').onchange = async () => {
   if (!f) return;
   let plan;
   try { plan = await backup.planImport(await f.text()); }
-  catch (e) { alert('JSONを読み込めませんでした。Amadeusのバックアップ形式を確認してください。\n' + e.message); return; }
+  catch (e) { alert('JSONを読み込めませんでした。Amadeus Thesisのバックアップ形式を確認してください。\n' + e.message); return; }
   const names = {documents: '文書', parts: '論証部品', versions: '版', memos: '哲学メモ'};
   let msg = plan.total + '件を読み込みます。';
   for (const [s, p] of Object.entries(plan.stores)) {

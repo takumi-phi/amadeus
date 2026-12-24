@@ -28,7 +28,7 @@ export const stamp = () => new Date().toLocaleDateString('sv-SE');
 
 export async function exportJSON() {
   const b = await buildBackup();
-  download(JSON.stringify(b, null, 2), 'amadeus-' + stamp() + '.json', 'application/json;charset=utf-8');
+  download(JSON.stringify(b, null, 2), 'amadeus-thesis-' + stamp() + '.json', 'application/json;charset=utf-8');
   await store.setMeta(LAST_BACKUP, b.exported);
   return b;
 }
@@ -36,7 +36,7 @@ export async function exportJSON() {
 // 読み込んだJSONを検査して、取り込み計画（件数）を作る。まだ書かない
 export async function planImport(text) {
   let data = JSON.parse(text.replace(/^\uFEFF/, ''));
-  if (!data || data.app !== APP || typeof data.schema !== 'number' || !data.data || typeof data.data !== 'object') throw Error('Amadeusのバックアップではありません');
+  if (!data || data.app !== APP || typeof data.schema !== 'number' || !data.data || typeof data.data !== 'object') throw Error('Amadeus Thesisのバックアップではありません');
   data = migrate(data);
   const plan = {stores: {}, bad: 0, total: 0};
   const cur = await store.getDeleted();
