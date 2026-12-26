@@ -3,7 +3,7 @@ import * as backup from './backup.js';
 import {DOC_KINDS, PART_TYPES, PART_STATUSES, RELATIONS, newDocument, uid, now, parseTags} from './schema.js';
 import {buildTree, partName, EDGE} from './tree.js';
 import {SPLASH, BRANCH, NEWS} from './config.js';
-import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank, usedTags} from './news.js';
+import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank, usedTags, splitIdea} from './news.js';
 import {search, split, memoTitle} from './search.js';
 
 const $ = id => document.getElementById(id);
@@ -796,8 +796,11 @@ async function renderNews(force = false) {
     li.append(el('small', [x.source, x.date && new Date(x.date).toLocaleDateString('ja-JP')].filter(Boolean).join(' · ')));
     if (x.tags.length) { const h = el('div'); for (const t of x.tags) { const b = el('button', t, 'tag'); b.dataset.tag = t; b.setAttribute('aria-pressed', String(t === newsTag)); h.append(b); } li.append(h); }
     if (x.hits.length) { const h = el('div'); for (const t of x.hits) h.append(el('span', t, 'hit')); li.append(h); }
-    const sum = x.summary_ja || x.summary;
-    if (sum) li.append(el('p', sum.length > 160 ? sum.slice(0, 160) + '…' : sum, 's'));
+    if (x.summary_ja) {               // 日本語の要約は全文、【応用案】は要約と分けて示す
+      const {summary, idea} = splitIdea(x.summary_ja);
+      if (summary) li.append(el('p', summary, 's'));
+      if (idea) { const p = el('p', null, 's idea'); p.append(el('b', '応用案'), document.createTextNode(idea)); li.append(p); }
+    } else if (x.summary) li.append(el('p', x.summary.length > 160 ? x.summary.slice(0, 160) + '…' : x.summary, 's'));
     list.append(li);
   }
   if (!ranked.length) list.append(el('li', newsAll ? '記事がありません。' : '関心語に当たる記事はありません。「すべて」で全件を見られます。', 'muted'));

@@ -6,7 +6,7 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
 
 (async () => {
   const {parseFeed} = await imp('scripts/feed.mjs');
-  const {parseKeywords, score, rank, normalize, DEFAULT_KEYWORDS, TAGS, usedTags} = await imp('js/news.js');
+  const {parseKeywords, score, rank, normalize, DEFAULT_KEYWORDS, TAGS, usedTags, splitIdea} = await imp('js/news.js');
   const tr = await imp('scripts/translate.mjs');
 
   // ---- RSS / Atom の読み取り ----
@@ -87,6 +87,9 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   ok(rank(ja.items, kws, true, '業界・学会').map(x => x.title).join() === 'Jobs', 'タグで絞り込める');
   ok(usedTags(ja.items).join() === '時間論,業界・学会', '使われているタグを一覧の順で');
 
+  const sp = splitIdea('要約です。\n【応用案】試してみる。');
+  ok(sp.summary === '要約です。' && sp.idea === '試してみる。' && splitIdea('要約だけ').idea === '', '要約と【応用案】を分ける');
+
   // ---- NEWS 画面 ----
   const {server, url} = await serve();
   const origin = url.replace(/\/$/, '');
@@ -96,7 +99,7 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   await routeNews(ctx, {generated: '2026-12-18T21:00:00Z', sources: [{id: 'dn', name: 'Daily Nous', ok: true}, {id: 'sep', name: 'SEP', ok: true}, {id: 'x', name: 'X', ok: false}],
     items: [
       {source: 'dn', title: 'Hiring roundup', link: 'https://ex.org/1', date: '2026-12-18T00:00:00Z', summary: 'jobs'},
-      {source: 'sep', title: 'Temporal Logic (revised)', link: 'https://ex.org/2', date: '2026-12-10T00:00:00Z', summary: 'tense, modality and time', title_ja: '時相論理（改訂）', summary_ja: '時制・様相・時間を扱う項目の改訂。', tags: ['論理学', '時間論']},
+      {source: 'sep', title: 'Temporal Logic (revised)', link: 'https://ex.org/2', date: '2026-12-10T00:00:00Z', summary: 'tense, modality and time', title_ja: '時相論理（改訂）', summary_ja: '時制・様相・時間を扱う項目の改訂。' + 'あ'.repeat(200) + '\n【応用案】DTPの順序と比べる。', tags: ['論理学', '時間論']},
       {source: 'dn', title: '<img src=x onerror=alert(1)>', link: 'https://ex.org/3', date: '2026-12-11T00:00:00Z', summary: 'difference <script>alert(1)</script>'},
       {source: 'dn', title: 'Evil', link: 'javascript:alert(1)', date: '2026-12-12T00:00:00Z', summary: 'difference'},
     ]});
@@ -109,7 +112,8 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   await p.waitForSelector('#newsList li a');
   const titles = await p.$$eval('#newsList li a', as => as.map(a => a.textContent));
   ok(titles[0] === '時相論理（改訂）' && (await p.textContent('#newsList li .orig')) === 'Temporal Logic (revised)', '日本語の題名を出し、原題も添える');
-  ok((await p.textContent('#newsList li .s')) === '時制・様相・時間を扱う項目の改訂。', '日本語の要約を出す');
+  ok((await p.textContent('#newsList li .s')).startsWith('時制・様相・時間を扱う項目の改訂。') && (await p.textContent('#newsList li .s')).length > 200, '日本語の要約は160字で切らずに全文');
+  ok((await p.textContent('#newsList li .idea')) === '応用案DTPの順序と比べる。', '【応用案】は要約と分けて表示');
   ok((await p.$$eval('#newsList li:first-child .tag', b => b.map(x => x.textContent))).join() === '論理学,時間論', '分野タグを出す');
   ok(!titles.includes('Hiring roundup'), '関連のみ：研究分野に当たる記事が上、無関係は出ない（' + titles.join(' / ') + '）');
   ok(!titles.includes('Evil'), 'javascript: のリンクは出さない');
