@@ -115,7 +115,7 @@ const imp = f => import(pathToFileURL(path.join(__dirname, '..', f)).href);
   ok((await p.textContent('#newsList li .s')).startsWith('時制・様相・時間を扱う項目の改訂。') && (await p.textContent('#newsList li .s')).length > 200, '日本語の要約は160字で切らずに全文');
   ok((await p.textContent('#newsList li .idea')) === '応用案DTPの順序と比べる。', '【応用案】は要約と分けて表示');
   ok((await p.$$eval('#newsList li:first-child .tag', b => b.map(x => x.textContent))).join() === '論理学,時間論', '分野タグを出す');
-  ok(await p.$$eval('#newsList .tag', b => b.length > 0 && b.every(x => x.offsetHeight >= 44)), '分野タグの高さは44px以上');
+  ok(await p.evaluate(() => { const b = [...document.querySelectorAll('#newsList .tag')]; return b.length > 0 && b.every(x => x.offsetHeight >= 44); }), '分野タグの高さは44px以上');
   ok(!titles.includes('Hiring roundup'), '関連のみ：研究分野に当たる記事が上、無関係は出ない（' + titles.join(' / ') + '）');
   ok(!titles.includes('Evil'), 'javascript: のリンクは出さない');
   ok(await p.$eval('#newsList', e => !e.querySelector('img,script')), '題名・説明のHTMLは文字として表示');
