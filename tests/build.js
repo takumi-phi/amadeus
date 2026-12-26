@@ -65,7 +65,7 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
   await p.click('#tree a:text-is("規定は区別を要する")'); await p.waitForSelector('[data-screen=part]:not([hidden])');
   ok((await p.textContent('#partIncoming')).includes('差異は規定に先立つ'), 'テーゼから依られていることが見える');
   await p.selectOption('#relType', '依る'); await p.selectOption('#relTo', {label: '〔テーゼ〕差異は規定に先立つ'}); await p.click('#addRel');
-  await p.waitForSelector('.rels .small-btn'); ok(await p.$$eval('.rels .small-btn', b => b.every(x => x.getBoundingClientRect().height >= 44)), 'つながりを外すボタンは高さ44px以上');
+  await p.waitForSelector('.rels .small-btn'); ok(await p.$$eval('.rels .small-btn', b => b.every(x => x.offsetHeight >= 44)), 'つながりを外すボタンは高さ44px以上');
   await p.waitForFunction(() => document.getElementById('partRels').textContent.includes('依る'));
   await p.click('#partBack'); await p.waitForSelector('[data-screen=compose]:not([hidden])');
   ok(await p.locator('#treeCycle').isVisible() && await p.locator('.mark-cycle').count() === 1, '循環を印で示す');
