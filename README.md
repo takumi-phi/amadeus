@@ -10,7 +10,7 @@ Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）だけで、Content-Security-Policy でそれ以外を禁止する。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.11（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
+## 現在の状態：v0.0.12（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -33,7 +33,7 @@ Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・
 | ファイル | 役割 |
 | --- | --- |
 | `index.html` | 画面（1ページ、`#write` などのハッシュで切り替え） |
-| `css/style.css` | 黒基調・深紅の配色、Branch Resolve・起動演出 |
+| `css/style.css` | 黒基調・深紅の配色と明るい表示、Branch Resolve・起動演出 |
 | `js/app.js` | 画面の制御 |
 | `js/store.js` | IndexedDB への保存（Biblioscope の保存規則を引き継ぐ） |
 | `js/backup.js` | JSONバックアップ・復元・バックアップ警告 |
