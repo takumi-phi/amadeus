@@ -130,7 +130,8 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
       await p.goto(url + h); await p.waitForTimeout(250);
       const r = await p.evaluate(() => ({over: document.documentElement.scrollWidth > innerWidth,
         small: [...document.querySelectorAll('input,textarea,select')].filter(e => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).length,
-        tiny: [...document.querySelectorAll('.screen:not([hidden]) button:not(.tag)')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 44).length}));
+        // 画面が出る動きの途中では表示上の高さが 43.99… になるため、配置上の高さで測る
+        tiny: [...document.querySelectorAll('.screen:not([hidden]) button')].filter(e => e.offsetParent && e.offsetHeight < 44).length}));
       ok(!r.over && !r.small && !r.tiny, w + 'px ' + h + '：はみ出しなし・入力欄16px以上・ボタン44px');
     }
   }
