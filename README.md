@@ -10,7 +10,7 @@ Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・
 - 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）だけで、Content-Security-Policy でそれ以外を禁止する。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.14（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
+## 現在の状態：v0.0.15（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
 
 | 範囲 | 状態 |
 | --- | --- |
