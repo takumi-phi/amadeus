@@ -38,6 +38,7 @@ export function split(text, ts) {
 export const memoTitle = (m, max = 40) => {
   const line = (m.text.split('\n').find(l => l.trim()) || '').trim();
   if (!line) return '（空のメモ）';
+  const cut = globalThis.TeXText?.cut; if (cut) return cut(line, max); // 数式の途中では切らない
   const c = [...line]; return c.length > max ? c.slice(0, max).join('') + '…' : line;
 };
 

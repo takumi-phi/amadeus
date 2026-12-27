@@ -572,7 +572,7 @@ async function renderMemoList() {
     a.href = '#memo/' + m.id;
     li.append(a);
     const rest = memoRest(m);
-    if (rest) li.append(el('p', [...rest].length > 120 ? [...rest].slice(0, 120).join('') + '…' : rest, 's'));
+    if (rest) li.append(el('p', TeXText.cut(rest, 120), 's'));
     const meta = [memoDate(m.created)];
     if (m.tags.length) meta.push(m.tags.map(t => '#' + t).join(' '));
     if (docs.has(m.docId)) meta.push('→ ' + docs.get(m.docId));
