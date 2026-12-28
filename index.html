@@ -2,7 +2,7 @@
 <html lang="ja" data-math="#memoNew,#memoText,#docThesis,#sections textarea,#newPartText,#partText">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://raw.githubusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -159,6 +159,7 @@
       <div id="tree" class="tree"></div>
 
       <h2>部品を追加</h2>
+      <p class="actions tight"><a class="btnlink" id="toCards" href="#cards">AWS のカードから選ぶ</a></p>
       <div class="row">
         <select id="newPartType" aria-label="部品の種類"></select>
         <input id="newPartLabel" placeholder="見出し（短い名前・任意）" aria-label="見出し">
@@ -169,6 +170,20 @@
         <select id="newPartTo" aria-label="つなぐ先"></select>
       </div>
       <p class="actions"><button id="newPart" class="primary">ADD</button></p>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="cards" hidden>
+    <p><a href="#compose" id="cardsBack">← BUILD</a></p>
+    <h1>CARDS</h1>
+    <p class="muted small" id="cardsDoc"></p>
+    <p class="muted" id="cardsInfo" role="status"></p>
+    <div id="cardsBody" hidden>
+      <input type="search" id="cardsQ" placeholder="カードを探す（本文・書名・著者）" aria-label="カードを探す" enterkeyhint="search">
+      <ul id="cardsList" class="picks"></ul>
+      <p class="actions tight"><button id="cardsMore" hidden>さらに表示</button></p>
+      <p class="muted small">取り込むのは写し。ここで直しても、AWS のカードは変わらない。</p>
+      <div class="pickbar"><button id="cardsAdd" class="primary" disabled>カードを選ぶ</button></div>
     </div>
   </section>
 
@@ -186,6 +201,7 @@
     <input id="partLabel">
     <label for="partText">内容</label>
     <textarea id="partText" rows="3"></textarea>
+    <details id="partCard" class="origin" hidden><summary>元のカード（AWS）</summary><p id="partCardText"></p><p class="muted small" id="partCardMeta"></p></details>
     <label for="partSection">割り当てる節</label>
     <select id="partSection"></select>
     <h2>関係</h2>
@@ -223,8 +239,21 @@
       <dt>永続化</dt><dd id="setPersist"></dd>
       <dt>動き</dt><dd id="setMotion"></dd>
       <dt>名前</dt><dd>Amadeus Thesis</dd>
-      <dt>版</dt><dd>v0.0.18（Phase 0 骨格＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ＋明るい表示＋応用案の表示）</dd>
+      <dt>版</dt><dd>v0.0.19（AWS のカードの取り込み＋Phase 0 骨格＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ＋明るい表示＋応用案の表示）</dd>
     </dl>
+    <h2>AWS とつなぐ</h2>
+    <p class="muted small">AWS のカードを、BUILD で論証部品として取り込めるようにする。カードを読むだけで、書き換えない。Thesis の原稿は送らない。</p>
+    <p id="awsInfo" role="status"></p>
+    <form id="awsForm">
+      <p class="muted small"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">鍵を作るページ</a>で、対象に AWS の保存先のリポジトリを選び、Permissions の Contents を「Read-only」にする。</p>
+      <label for="awsRepo">リポジトリ（AWS の自動保存の保存先）</label>
+      <input id="awsRepo" placeholder="利用者名/リポジトリ名" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label for="awsToken">鍵</label>
+      <input id="awsToken" type="password" placeholder="github_pat_…" autocomplete="off">
+      <p class="actions"><button class="primary">つなぐ</button></p>
+      <p class="muted small">鍵はこの端末の中だけに置き、JSONバックアップに入れない。同じ配信元のほかのアプリからも技術的には読めるので、対象はこのリポジトリだけに絞る。</p>
+    </form>
+    <p class="actions" id="awsOn" hidden><button id="awsNow">カードを読み直す</button><button id="awsOff" class="danger">つながりを解除</button></p>
   </section>
 </main>
 </body>

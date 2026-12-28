@@ -4,6 +4,7 @@ import {DOC_KINDS, PART_TYPES, PART_STATUSES, RELATIONS, newDocument, uid, now, 
 import {buildTree, partName, EDGE} from './tree.js';
 import {SPLASH, BRANCH, NEWS} from './config.js';
 import {DEFAULT_KEYWORDS, parseKeywords, normalize as normalizeNews, rank, usedTags, splitIdea} from './news.js';
+import * as aws from './cards.js';
 import {search, split, memoTitle} from './search.js';
 
 const $ = id => document.getElementById(id);
@@ -52,6 +53,7 @@ async function route() {
     case 'write': await renderDocList(); show('write'); break;
     case 'doc': if (await renderDoc(arg)) { show('doc'); if (sub) focusSection(sub); } else location.hash = '#write'; break;
     case 'compose': await renderBuild(arg); show('compose'); break;
+    case 'cards': if (await renderCards(arg)) show('cards'); else location.hash = '#compose'; break;
     case 'part': if (await renderPart(arg)) show('part'); else location.hash = '#compose'; break;
     case 'check': show(name); break;
     case 'export': await renderBackup(); show('export'); break;
@@ -324,6 +326,7 @@ async function renderBuild(docId) {
   buildParts = await docParts(buildDocId);
   renderTree(buildParts);
   partOptions($('newPartTo'), buildParts);
+  $('toCards').href = '#cards/' + buildDocId;
 }
 $('buildDoc').onchange = () => { location.hash = '#compose/' + $('buildDoc').value; };
 
@@ -387,6 +390,72 @@ $('newPart').onclick = async () => {
   $('newPartTo').value = rel ? to : p.id; // 続けて同じ先に足しやすくする
 };
 
+// ---- 組む：AWS のカードから部品を作る ----------------------------------
+// カードは写しとして取り込む。元のカードのIDを部品の card に残し、同じ文書に二度入れない
+const PICK_STEP = 30;
+let pickDoc = '', picks = new Map(), pickShown = PICK_STEP, pickSeq = 0;
+async function renderCards(docId) {
+  const doc = docId && await store.get('documents', docId); if (!doc) return false;
+  if (pickDoc !== docId) { picks = new Map(); $('cardsQ').value = ''; }
+  pickDoc = docId; pickShown = PICK_STEP;
+  $('cardsBack').href = '#compose/' + docId; $('cardsDoc').textContent = '取り込み先：' + (doc.title || '（無題）');
+  await drawCards();
+  if (await aws.getLink()) refreshCards();   // 控えを先に見せ、裏で読み直す
+  return true;
+}
+async function refreshCards() {
+  const seq = ++pickSeq; let bad = '';
+  $('cardsInfo').textContent = 'カードを読み直しています…';
+  try { await aws.refresh(); } catch (e) { bad = e.message; }
+  if (seq === pickSeq && location.hash === '#cards/' + pickDoc) await drawCards(bad);
+}
+const cardsAt = t => t ? new Date(t).toLocaleString('ja-JP', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
+async function drawCards(bad = '') {
+  const link = await aws.getLink(), {cards, at} = await aws.cached(), info = $('cardsInfo');
+  info.className = bad ? 'status warn' : 'muted'; $('cardsBody').hidden = !link || !cards.length;
+  if (!link) { const a = el('a', 'SETTINGS の「AWS とつなぐ」'); a.href = '#settings'; info.replaceChildren('まだ AWS とつないでいない。', a, 'から始める。'); return; }
+  info.textContent = bad ? bad + (at ? '（' + cardsAt(at) + ' に読んだカードを出している）' : '') : cards.length ? 'カード ' + cards.length + '枚（' + cardsAt(at) + '）' : 'AWS にカードがまだない。';
+  const byCard = new Map(cards.map(c => [c.id, c])), done = new Map((await docParts(pickDoc)).filter(p => p.card).map(p => [p.card, p]));
+  for (const id of picks.keys()) if (!byCard.has(id) || done.has(id)) picks.delete(id);
+  const hit = aws.filterCards(cards, $('cardsQ').value), ul = $('cardsList'); ul.replaceChildren();
+  for (const c of hit.slice(0, pickShown)) ul.append(pickItem(c, byCard, done.get(c.id)));
+  if (!hit.length) ul.append(el('li', '当てはまるカードがない。', 'muted'));
+  $('cardsMore').hidden = hit.length <= pickShown;
+  pickCount();
+}
+function pickItem(c, byCard, made) {
+  const li = el('li'), lab = el('label'), box = el('span'), src = aws.sourceText(c.source);
+  const against = c.counter.map(id => byCard.get(id)).filter(Boolean).map(x => '「' + memoTitle(x, 20) + '」への反論');
+  box.append(el('span', c.text, 'ptext'), el('small', [aws.kindName(c), src, ...against].filter(Boolean).join(' · ')));
+  if (made) { const a = el('a', '取り込み済み', 'small'); a.href = '#part/' + made.id; li.className = 'made'; li.append(box, a); return li; }
+  const ck = el('input'), sel = el('select'); ck.type = 'checkbox'; ck.checked = picks.has(c.id);
+  for (const t of PART_TYPES) sel.append(new Option(t, t));
+  sel.value = picks.get(c.id) || aws.suggest(c); sel.hidden = !ck.checked; sel.setAttribute('aria-label', '部品の種類');
+  ck.onchange = () => { ck.checked ? picks.set(c.id, sel.value) : picks.delete(c.id); sel.hidden = !ck.checked; pickCount(); };
+  sel.onchange = () => picks.set(c.id, sel.value);
+  lab.append(ck, box); li.append(lab, sel); return li;
+}
+const pickCount = () => { $('cardsAdd').disabled = !picks.size; $('cardsAdd').textContent = picks.size ? picks.size + '枚を部品にする' : 'カードを選ぶ'; };
+$('cardsQ').oninput = () => { pickShown = PICK_STEP; drawCards(); };
+$('cardsMore').onclick = () => { pickShown += PICK_STEP; drawCards(); };
+$('cardsAdd').onclick = async () => {
+  $('cardsAdd').disabled = true;
+  const {cards} = await aws.cached(), byCard = new Map(cards.map(c => [c.id, c]));
+  const chosen = [...picks].filter(([id]) => byCard.has(id)).map(([id, type]) => ({card: byCard.get(id), type}));
+  const {add, link} = aws.plan(chosen, await docParts(pickDoc), cards, pickDoc, now(), uid);
+  try { if (await store.putMany('parts', add) !== add.length) throw Error('書けない'); }
+  catch { status('部品を作れませんでした', true); await drawCards(); return; }
+  for (const l of link) await updatePart(l.id, p => { if (!p.relations.some(r => r.type === '反論する' && r.to === l.to)) p.relations.push({type: '反論する', to: l.to}); });
+  await backup.markChanged(); picks = new Map();
+  status(add.length + '枚を部品にしました'); location.hash = '#compose/' + pickDoc;
+};
+async function renderPartCard() {
+  const id = part.card; $('partCard').hidden = !id; $('partCard').open = false; if (!id) return;
+  const c = (await aws.cached()).cards.find(x => x.id === id);
+  $('partCardText').textContent = c ? c.text : 'この端末に控えがない。AWS で消したか、つながりを解除している。';
+  $('partCardMeta').textContent = c ? [aws.kindName(c), aws.sourceText(c.source), c.created && memoDate(c.created)].filter(Boolean).join(' · ') : '';
+}
+
 // ---- 組む：部品の編集 ---------------------------------------------------
 // 文書の本文と同じ保存の規則（A-R01・A-R02）：編集中の部品 part は保存後も差し替えず、
 // 開いたときの版 partBase と保存先の版を照合して書く。別のタブが先に保存・削除していたら書かずに知らせる。
@@ -419,7 +488,7 @@ async function renderPart(id) {
   const sec = $('partSection'); sec.replaceChildren(new Option('（割り当てない）', ''));
   for (const s of doc?.sections || []) sec.append(new Option(s.title, s.id));
   sec.value = (doc?.sections || []).some(s => s.id === part.sectionId) ? part.sectionId : '';
-  await renderPartRels();
+  await renderPartCard(); await renderPartRels();
   requestAnimationFrame(() => grow($('partText')));
   return true;
 }
@@ -819,7 +888,28 @@ async function renderSettings() {
   const p = await navigator.storage?.persisted?.().catch(() => false);
   $('setPersist').textContent = p ? '許可済み（自動削除されにくい）' : '未許可（Safariではホーム画面に追加すると通りやすい）';
   $('setMotion').textContent = reduced.matches ? '視差効果を減らす：オン（簡易遷移）' : '通常';
+  await renderAws();
 }
+async function renderAws(bad = '') {
+  const l = await aws.getLink(), {cards} = await aws.cached();
+  $('awsForm').hidden = !!l; $('awsOn').hidden = !l;
+  $('awsInfo').className = bad ? 'status warn' : 'muted';
+  $('awsInfo').textContent = bad || (l ? l.repo + '：カード ' + cards.length + '枚' : 'まだつないでいない。');
+  if (!l && !$('awsRepo').value) $('awsRepo').value = aws.guess();
+}
+$('awsForm').onsubmit = async e => {
+  e.preventDefault(); const b = $('awsForm').querySelector('button'); b.disabled = true;
+  $('awsInfo').className = 'muted'; $('awsInfo').textContent = '確かめています…';
+  try { await aws.connect($('awsRepo').value, $('awsToken').value); $('awsToken').value = ''; await renderAws(); status('AWS とつなぎました'); }
+  catch (x) { await renderAws(x.message); }
+  b.disabled = false;
+};
+$('awsNow').onclick = async () => {
+  $('awsNow').disabled = true; let bad = '';
+  try { await aws.refresh(); status('カードを読み直しました'); } catch (x) { bad = x.message; }
+  await renderAws(bad); $('awsNow').disabled = false;
+};
+$('awsOff').onclick = async () => { if (confirm('AWS とのつながりを解除しますか？\n（取り込んだ部品は残る。鍵はこの端末から消える）')) { await aws.disconnect(); await renderAws(); status('AWS とのつながりを解除しました'); } };
 async function renderAlert() {
   const msgs = [];
   if (!store.storageOK) msgs.push('端末内に保存できません。ページを閉じる前に「EXPORT」からJSONバックアップを出力してください。');
