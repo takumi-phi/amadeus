@@ -7,10 +7,10 @@ Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・
 
 - 利用者・端末：拓未のみ。私用 iPad・iPhone（Safari）。
 - 構成：HTML/CSS/JavaScript（ESモジュール）、ビルドなし、外部ライブラリなし。GitHub Pages で配信する想定。
-- 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）だけで、Content-Security-Policy でそれ以外を禁止する。
+- 保存：ブラウザ内（IndexedDB）＋JSON書き出し。原稿・関心語は外へ送らない。外部への通信は NEWS の `news.json` の読み込み（raw.githubusercontent.com）と、つないだときの AWS のカードの読み込み（api.github.com、GET のみ）だけで、Content-Security-Policy でそれ以外を禁止する。
 - **原稿データはリポジトリに入れない。** JSONバックアップ（`amadeus-*.json`）は `.gitignore` 済み。
 
-## 現在の状態：v0.0.15（Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
+## 現在の状態：v0.0.20（AWS のカードの取り込み＋Phase 0 骨格＋iPhone対応＋起動演出＋全体検索＋保存の修正＋論証マップ＋哲学ニュース＋ニュースの日本語化＋哲学メモ）
 
 | 範囲 | 状態 |
 | --- | --- |
@@ -41,6 +41,7 @@ Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・
 | `js/search.js` | 全体検索（純粋関数）、メモの見出し |
 | `js/tree.js` | 論証マップのツリー化（純粋関数） |
 | `js/schema.js` | データの形・文書種別・論証部品の種類と状態・schema版番号 |
+| `js/cards.js` | AWS のカードの読み取りと、論証部品への写し |
 | `js/news.js` | 哲学ニュースの採点（関心語・純粋関数） |
 | `js/config.js` | 演出の調整値（A-UI-01／A-UI-02）、news.json のURL |
 | `scripts/fetch-news.mjs`・`scripts/feed.mjs`・`scripts/news-feeds.json` | RSSを集めて news.json を作る（Node、依存なし）。取得元の一覧は news-feeds.json |
@@ -71,18 +72,19 @@ Amadeus Thesis｜論文執筆支援アプリ（哲学論文の骨格づくり・
 | `memos` | 哲学メモ（本文・タグ・関係する文書・部品にした先）。DB版2で追加 |
 | `versions` | 名前付きの版（Phase 1） |
 | `deleted` | 墓標 `{key: 'ストア名:ID', store, id, deleted}` |
-| `meta` | 最終バックアップ日時、NEWSの関心語（`newsKeywords`、JSONバックアップには含めない）など |
+| `meta` | 最終バックアップ日時、NEWSの関心語（`newsKeywords`）、AWS の接続とカードの控え（`aws`・`awsCards`）など。JSONバックアップには含めない |
 
-## JSON形式（schema 2）
+## JSON形式（schema 3）
 
 ```json
-{"app": "amadeus", "schema": 2, "exported": "…",
+{"app": "amadeus", "schema": 3, "exported": "…",
  "data": {"documents": [], "parts": [], "versions": [], "memos": []},
  "deleted": {"documents": [{"id": "…", "deleted": "…"}], "parts": [], "versions": [], "memos": []}}
 ```
 
 - メモ：`{"id", "created", "updated", "text", "tags": ["差異"], "docId": "関係する文書のID・任意", "partId": "部品にした先のID・任意"}`
-- schema 1（v0.0.9まで）のJSONも読める（`memos` を空として扱う）。
+- 部品の `card`：AWS のカードから作った部品なら、元のカードのID（なければ空）。
+- schema 1（v0.0.9まで。`memos` を空として扱う）と schema 2（v0.0.18まで）のJSONも読める。
 
 形を変えるときは `SCHEMA` を上げ、`migrate()` に古い形からの変換を足す。
 
@@ -114,6 +116,7 @@ Playwright の Chromium を入れられない環境では `CHROME_PATH=/usr/bin/
 - `phone.js`：iPhone SE（375×553）で4択が一画面に収まる、タップで選べる、ボタン44px、本文欄が伸びる、上部バーが残る、320〜430pxで横はみ出しなし、manifestとアイコン。実機ではなくChromiumでの模擬。
 - `editing.js`：A-R01（同じ節・別の節への追記、保存中の追記、画面移動直前の追記が、画面・再読込後・JSON復元後で一致）とA-R02（同じ文書の別の欄・同じ欄・古い版のタブ・片方で削除の各場合に先の保存が残り、後の入力は競合表示のうえ退避できる）。
 - `memo.js`：メモの追加（空は不可・Ctrl+Enter）、タグの分割と絞り込み、自動保存・保存中の追記、文書への結びつけと論証部品化（BUILDのマップに出る）、全体検索、2タブの競合・退避・追従、競合や保存失敗のまま移動を止める、削除で部品は残る、iPhone幅。
+- `cards.js`：AWS のカードの読み取り、部品への写し、反論の関係、鍵がバックアップに入らないこと、GET だけを使うこと（GitHub は模擬）。
 - `restore.js`：空の環境へのJSON復元（文書・メモの全項目一致）、削除の非復活、schema 1 のJSONの取り込み、新しすぎる形式版と別アプリのJSONの拒否。
 
 ## iPhone・iPadで使う

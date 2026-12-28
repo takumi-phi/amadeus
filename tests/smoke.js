@@ -73,7 +73,7 @@ const {serve, launch, ok, finish, watch, noSplash} = require('./helpers.js');
   // A-UI-01 起動演出：開くたびに1回、再読込では出ない、タップで飛ばせる、裏で画面は用意済み
   const sp = await (await b.newContext({viewport: {width: 390, height: 844}})).newPage(); watch(sp, origin, errs, dialogs);
   await sp.goto(url);
-  ok(await sp.locator('#splash').isVisible(), '起動演出が出る');
+  ok(await sp.waitForSelector('#splash', {state: 'visible', timeout: 1000}).then(() => true, () => false), '起動演出が出る'); // 読み込み完了の少し後に出るので、1秒まで待つ
   ok(await sp.locator('[data-screen=menu]').isVisible(), '演出の裏でメニューは用意済み');
   await sp.waitForSelector('#splash', {state: 'hidden', timeout: 3000});
   ok(true, '起動演出は2秒強で消える');

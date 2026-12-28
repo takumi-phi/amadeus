@@ -3,7 +3,7 @@
 import {isDate} from './merge.js';
 
 export const APP = 'amadeus';
-export const SCHEMA = 2;            // JSONバックアップの形式版。形を変えたら上げ、migrate() に変換を足す（2：哲学メモ memos を追加）
+export const SCHEMA = 3;            // JSONバックアップの形式版。形を変えたら上げ、migrate() に変換を足す（2：哲学メモ memos を追加、3：部品に元のカード card を追加）
 export const DB_NAME = 'amadeus';
 export const DB_VERSION = 2;        // IndexedDBの版。ストアを増やしたら上げる（2：memos）
 export const STORES = ['documents', 'parts', 'versions', 'memos']; // バックアップ・統合の対象
@@ -58,6 +58,7 @@ function normalizePart(x) {
   p.label = str(x.label);
   p.text = str(x.text);
   p.sectionId = str(x.sectionId);
+  p.card = str(x.card);   // AWS のカードから作った部品は、元のカードのID
   p.relations = Array.isArray(x.relations) ? x.relations.filter(r => r && RELATIONS.includes(r.type) && typeof r.to === 'string').map(r => ({type: r.type, to: r.to})) : [];
   return p;
 }
@@ -93,9 +94,11 @@ export function newDocument(kind = 'paper', title = '') {
 }
 
 // 古い schema のバックアップを現在の形へ変換する
+// schema 2 → 3：部品の card がないだけ（読むときに空になる）
 // schema 1 → 2：哲学メモ（memos）がないだけなので空で足す
 export function migrate(data) {
   if (data.schema === 1) data = {...data, schema: 2, data: {...data.data, memos: []}, deleted: {...(data.deleted || {}), memos: []}};
+  if (data.schema === 2) data = {...data, schema: 3};
   if (data.schema === SCHEMA) return data;
   throw Error('対応していない形式版です（schema ' + data.schema + '）');
 }
