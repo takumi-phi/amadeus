@@ -66,6 +66,7 @@ const {serve, launch, ok, finish, watch, freshPage} = require('./helpers.js');
   ok((await p.textContent('#partIncoming')).includes('差異は規定に先立つ'), 'テーゼから依られていることが見える');
   await p.selectOption('#relType', '依る'); await p.selectOption('#relTo', {label: '〔テーゼ〕差異は規定に先立つ'}); await p.click('#addRel');
   await p.waitForFunction(() => document.getElementById('partRels').textContent.includes('依る'));
+  ok(await p.evaluate(() => { const b = [...document.querySelectorAll('#partRels .small-btn')]; return b.length > 0 && b.every(x => x.offsetHeight >= 44); }), 'つながりを外すボタンは高さ44px以上');
   await p.click('#partBack'); await p.waitForSelector('[data-screen=compose]:not([hidden])');
   ok(await p.locator('#treeCycle').isVisible() && await p.locator('.mark-cycle').count() === 1, '循環を印で示す');
 
